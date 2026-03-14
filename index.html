@@ -1,0 +1,1594 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NEX-A Enterprise CRM | Live Sync</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        nexa: {
+                            bg: '#09090b', card: '#18181b', border: '#27272a', 
+                            gold: '#fbbf24', energy: '#ef4444', lyte: '#06b6d4', whey: '#eab308'    
+                        }
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        display: ['Space Grotesk', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap');
+        
+        body {
+            background-color: #09090b; color: #f4f4f5;
+            background-image: radial-gradient(circle at 10% 20%, #1e1b4b 0%, transparent 40%), radial-gradient(circle at 90% 80%, #3f2c00 0%, transparent 40%);
+            background-attachment: fixed; overflow-x: hidden;
+        }
+
+        .glass-card {
+            background: rgba(24, 24, 27, 0.75); backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.05); box-shadow: 0 4px 30px rgba(0, 0, 0, 0.5);
+        }
+
+        .custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #3f3f46; border-radius: 10px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #52525b; }
+
+        /* Tab Navigation */
+        .tab-content { display: none; animation: fadeIn 0.4s ease-in-out; }
+        .tab-content.active { display: block; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        
+        .tab-btn { position: relative; transition: all 0.3s ease; }
+        .tab-btn.active { color: #fbbf24; }
+        .tab-btn.active::after {
+            content: ''; position: absolute; bottom: -12px; left: 0; width: 100%; height: 2px;
+            background-color: #fbbf24; box-shadow: 0 -2px 10px rgba(251, 191, 36, 0.5);
+        }
+
+        /* Modals & Toasts */
+        .modal-overlay { opacity: 0; pointer-events: none; transition: opacity 0.3s ease; }
+        .modal-overlay.active { opacity: 1; pointer-events: auto; }
+        .modal-content { transform: translateY(20px) scale(0.95); transition: all 0.3s ease; }
+        .modal-overlay.active .modal-content { transform: translateY(0) scale(1); }
+        
+        .logo-invert { filter: invert(1) brightness(2); }
+
+        #toast-container { position: fixed; bottom: 20px; right: 20px; z-index: 9999; display: flex; flex-direction: column; gap: 10px; }
+        .toast { transform: translateX(120%); transition: transform 0.3s cubic-bezier(0.68, -0.55, 0.265, 1.55); }
+        .toast.show { transform: translateX(0); }
+        
+        /* Activity Feed Animation */
+        .feed-item { animation: slideInRight 0.5s ease-out forwards; opacity: 0; transform: translateX(20px); }
+        @keyframes slideInRight { to { opacity: 1; transform: translateX(0); } }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col font-sans">
+
+    <!-- Top Navigation -->
+    <nav class="glass-card sticky top-0 z-40 border-b border-nexa-border px-6 py-3 flex flex-wrap justify-between items-center gap-4">
+        <div class="flex items-center gap-4">
+            <img src="nexlogo.png" alt="NEX-A Logo" class="h-10 logo-invert mix-blend-screen object-contain" onerror="this.onerror=null; this.src='https://via.placeholder.com/150x50/18181b/fbbf24?text=NEX-A+ENTERPRISE';">
+            <div class="h-6 w-px bg-zinc-700 hidden md:block"></div>
+            
+            <!-- App Tabs -->
+            <div class="hidden md:flex items-center gap-6 ml-4 font-display font-bold text-sm text-zinc-400">
+                <button class="tab-btn active hover:text-white" onclick="switchTab('dashboard')"><i class="fas fa-chart-line mr-1"></i> Dashboard Utama</button>
+                <button class="tab-btn hover:text-white" onclick="switchTab('finance')"><i class="fas fa-wallet mr-1"></i> Finance & Biaya</button>
+                <button class="tab-btn hover:text-white" onclick="switchTab('logs')"><i class="fas fa-list-check mr-1"></i> Log Sales (<span class="dynamic-date-short">...</span>)</button>
+            </div>
+        </div>
+        
+        <div class="flex items-center gap-4">
+            <div class="bg-emerald-900/30 px-4 py-1.5 rounded-full border border-emerald-500/30 text-xs font-medium flex items-center gap-2 text-emerald-400 shadow-[0_0_10px_rgba(16,185,129,0.1)]">
+                <i class="fas fa-clock"></i>
+                <span class="dynamic-date-range">Syncing Date...</span>
+            </div>
+            <button onclick="showToast('Sistem tersinkronisasi dengan tanggal real-time server.', 'success')" class="h-9 w-9 rounded-full bg-gradient-to-tr from-yellow-500 to-red-500 flex items-center justify-center font-bold text-white shadow-lg shadow-red-500/20 hover:scale-105 transition cursor-pointer" title="Business Owner Profile">
+                BO
+            </button>
+        </div>
+    </nav>
+
+    <main class="flex-grow p-4 md:p-6 lg:p-8 max-w-[1600px] mx-auto w-full">
+        
+        <!-- TAB 1: DASHBOARD UTAMA -->
+        <div id="tab-dashboard" class="tab-content active space-y-6">
+            
+            <!-- TOOL 1: TARGET TRACKER -->
+            <div class="glass-card rounded-2xl p-5 border border-zinc-700/50 flex flex-col md:flex-row items-center gap-6 relative overflow-hidden">
+                <div class="absolute left-0 top-0 w-2 h-full bg-nexa-gold"></div>
+                <div class="flex-shrink-0 text-center md:text-left pl-2">
+                    <h3 class="text-xs font-bold text-zinc-400 uppercase tracking-widest mb-1">Q2 Revenue Target</h3>
+                    <div class="text-xl font-display font-bold text-white">Target: Rp 2.5 Miliar</div>
+                </div>
+                <div class="flex-grow w-full">
+                    <div class="flex justify-between text-xs font-bold mb-2">
+                        <span class="text-nexa-gold" id="targetCurrentText">Rp 0</span>
+                        <span class="text-zinc-500">Rp 2.500.000.000</span>
+                    </div>
+                    <div class="w-full bg-zinc-800 rounded-full h-3 overflow-hidden shadow-inner">
+                        <div id="targetProgressBar" class="bg-gradient-to-r from-yellow-600 to-nexa-gold h-full rounded-full transition-all duration-1000 ease-out relative" style="width: 0%">
+                            <div class="absolute inset-0 bg-white/20 animate-pulse"></div>
+                        </div>
+                    </div>
+                    <p class="text-[10px] text-zinc-400 mt-1 text-right" id="targetPercentage">0% Tercapai</p>
+                </div>
+            </div>
+
+            <!-- KPIs Section -->
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div class="glass-card rounded-2xl p-5 border-t-2 border-t-emerald-500 relative overflow-hidden">
+                    <div class="absolute -right-6 -top-6 text-emerald-900/30 text-8xl"><i class="fas fa-money-bill-wave"></i></div>
+                    <h3 class="text-zinc-400 text-xs font-bold uppercase tracking-wider mb-1">Total Omzet (<span class="dynamic-days">0</span> Hari)</h3>
+                    <div class="text-3xl font-display font-bold text-white mb-2" id="kpiRevenue">Rp ...</div>
+                    <div class="text-emerald-400 text-xs font-medium"><i class="fas fa-arrow-trend-up"></i> Tumbuh Organik</div>
+                </div>
+
+                <div class="glass-card rounded-2xl p-5 border-t-2 border-t-blue-500 relative overflow-hidden bg-gradient-to-br from-blue-900/10 to-transparent">
+                    <div class="absolute -right-6 -top-6 text-blue-900/30 text-8xl"><i class="fas fa-coins"></i></div>
+                    <h3 class="text-zinc-400 text-xs font-bold uppercase tracking-wider mb-1">Total Laba Bersih (Net)</h3>
+                    <div class="text-3xl font-display font-bold text-nexa-gold mb-2" id="kpiProfit">Rp ...</div>
+                    <div class="text-zinc-400 text-xs font-medium border-t border-zinc-700 pt-2 mt-2">Revenue - (HPP + Ops)</div>
+                </div>
+
+                <div class="glass-card rounded-2xl p-5 border-t-2 border-t-purple-500 relative overflow-hidden">
+                    <div class="absolute -right-6 -top-6 text-purple-900/30 text-8xl"><i class="fas fa-box-open"></i></div>
+                    <h3 class="text-zinc-400 text-xs font-bold uppercase tracking-wider mb-1">Produk Terjual</h3>
+                    <div class="text-3xl font-display font-bold text-white mb-2" id="kpiItems">... <span class="text-base text-zinc-500">Pcs</span></div>
+                    <div class="flex flex-wrap gap-1 text-[10px] font-bold mt-2" id="kpiItemBreakdown"></div>
+                </div>
+
+                <div class="glass-card rounded-2xl p-5 border-t-2 border-t-red-500 relative overflow-hidden">
+                    <div class="absolute -right-4 -top-4 text-red-900/30 text-8xl"><i class="fas fa-fire"></i></div>
+                    <h3 class="text-zinc-400 text-xs font-bold uppercase tracking-wider mb-1">Total Pengeluaran</h3>
+                    <div class="text-2xl font-display font-bold text-red-400 mb-1 mt-1 truncate" id="kpiCost">Rp ...</div>
+                    <div class="text-zinc-400 text-xs border-t border-zinc-700 pt-1 mt-1 flex justify-between">
+                        <span>Lihat detail di tab Finance</span> <button onclick="switchTab('finance')" class="text-blue-400 hover:text-blue-300">Buka <i class="fas fa-arrow-right text-[10px]"></i></button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Charts Section & Tools Grid -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <!-- Left Main Column -->
+                <div class="lg:col-span-2 flex flex-col gap-6">
+                    <!-- Kurva Penjualan Harian -->
+                    <div class="glass-card rounded-2xl p-6">
+                        <div class="flex justify-between items-center mb-4">
+                            <div>
+                                <h2 class="text-lg font-display font-bold text-white">Kurva Penjualan Harian</h2>
+                                <p class="text-xs text-zinc-400">Progres Omzet <span class="dynamic-date-range">...</span> (Geser ke Kanan <i class="fas fa-arrow-right"></i>)</p>
+                            </div>
+                        </div>
+                        <div class="overflow-x-auto custom-scrollbar w-full pb-2">
+                            <div class="relative h-72" style="min-width: 800px;">
+                                <canvas id="longTrendChart"></canvas>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Pie Chart & Export Row -->
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <!-- Revenue Pie Chart -->
+                        <div class="glass-card rounded-2xl p-5 border border-zinc-700/50">
+                            <h2 class="text-sm font-display font-bold text-white mb-1">Distribusi Revenue</h2>
+                            <p class="text-xs text-zinc-400 mb-3">Porsi Pendapatan per Channel</p>
+                            <div class="relative h-48 w-full">
+                                <canvas id="revenuePieChart"></canvas>
+                            </div>
+                        </div>
+
+                        <!-- TOOL 4: QUICK EXPORT HUB -->
+                        <div class="glass-card rounded-2xl p-5 border border-zinc-700/50 flex flex-col justify-center">
+                            <div class="mb-4">
+                                <h3 class="font-bold text-white text-sm">Pusat Ekspor Laporan</h3>
+                                <p class="text-xs text-zinc-400">Unduh data krusial untuk evaluasi.</p>
+                            </div>
+                            <div class="flex flex-col gap-2">
+                                <button onclick="showToast('Menyiapkan Laporan Laba Rugi untuk Investor (PDF)...', 'success')" class="bg-zinc-800 hover:bg-zinc-700 border border-zinc-600 px-4 py-2 rounded-lg text-sm font-semibold transition text-white shadow-lg text-left"><i class="fas fa-file-pdf text-red-400 w-6"></i> Investor Report</button>
+                                <button onclick="showToast('Mengompilasi Data Transaksi Pajak (XLSX)...', 'info')" class="bg-zinc-800 hover:bg-zinc-700 border border-zinc-600 px-4 py-2 rounded-lg text-sm font-semibold transition text-white shadow-lg text-left"><i class="fas fa-file-excel text-emerald-400 w-6"></i> Data Pajak</button>
+                                <button onclick="showToast('Mencetak Lembar Audit Internal...', 'info')" class="bg-nexa-gold hover:bg-yellow-400 text-zinc-900 px-4 py-2 rounded-lg text-sm font-bold transition shadow-lg shadow-yellow-500/20 text-left"><i class="fas fa-print text-zinc-900 w-6"></i> Cetak Audit</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- TOOL 6: VISUAL LEADERBOARD SALES -->
+                    <div class="glass-card rounded-2xl p-6">
+                        <div class="flex justify-between items-center mb-4">
+                            <div>
+                                <h2 class="text-lg font-display font-bold text-white"><i class="fas fa-chart-bar text-nexa-gold mr-2"></i>Kinerja 8 Sales & Web (Detail Item)</h2>
+                                <p class="text-xs text-zinc-400">Total item terjual per orang (Sejak 6 Maret)</p>
+                            </div>
+                        </div>
+                        <div class="relative h-72 w-full">
+                            <canvas id="salesItemBarChart"></canvas>
+                        </div>
+                    </div>
+
+                    <!-- TOOL 7 & 8: RETENTION & DEMOGRAPHIC -->
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div class="glass-card rounded-2xl p-5 border border-zinc-700/50 flex flex-col justify-center items-center text-center relative overflow-hidden">
+                            <div class="absolute -right-4 -bottom-4 text-emerald-900/20 text-8xl"><i class="fas fa-sync-alt"></i></div>
+                            <h3 class="text-sm font-display font-bold text-zinc-300 mb-2">Repeat Order Rate (Retention)</h3>
+                            <div class="text-5xl font-black text-emerald-400 mb-2" id="retentionRate">38.2%</div>
+                            <p class="text-xs text-zinc-400 max-w-[80%]">Pelanggan Web & Sales kembali membeli. Data diukur secara organik.</p>
+                        </div>
+                        <div class="glass-card rounded-2xl p-5 border border-zinc-700/50">
+                            <h3 class="text-sm font-display font-bold text-white mb-3"><i class="fas fa-map-marker-alt text-red-500 mr-2"></i>Top Region Pengiriman (Web)</h3>
+                            <div class="space-y-3">
+                                <div>
+                                    <div class="flex justify-between text-xs mb-1"><span class="text-zinc-300">Ternate (Lokal)</span> <span class="text-white font-bold">35%</span></div>
+                                    <div class="w-full bg-zinc-800 rounded-full h-1.5"><div class="bg-red-500 h-1.5 rounded-full" style="width: 35%"></div></div>
+                                </div>
+                                <div>
+                                    <div class="flex justify-between text-xs mb-1"><span class="text-zinc-300">Jabodetabek</span> <span class="text-white font-bold">28%</span></div>
+                                    <div class="w-full bg-zinc-800 rounded-full h-1.5"><div class="bg-blue-500 h-1.5 rounded-full" style="width: 28%"></div></div>
+                                </div>
+                                <div>
+                                    <div class="flex justify-between text-xs mb-1"><span class="text-zinc-300">Makassar & Manado</span> <span class="text-white font-bold">20%</span></div>
+                                    <div class="w-full bg-zinc-800 rounded-full h-1.5"><div class="bg-emerald-500 h-1.5 rounded-full" style="width: 20%"></div></div>
+                                </div>
+                                <div>
+                                    <div class="flex justify-between text-xs mb-1"><span class="text-zinc-300">Lainnya</span> <span class="text-white font-bold">17%</span></div>
+                                    <div class="w-full bg-zinc-800 rounded-full h-1.5"><div class="bg-zinc-500 h-1.5 rounded-full" style="width: 17%"></div></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Right Column Tools -->
+                <div class="flex flex-col gap-6">
+                    <!-- TOOL 2: LIVE ACTIVITY FEED -->
+                    <div class="glass-card rounded-2xl p-6 flex-grow flex flex-col">
+                        <div class="flex justify-between items-center border-b border-zinc-800 pb-3 mb-3">
+                            <h2 class="text-sm font-display font-bold text-white flex items-center gap-2">
+                                <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" id="liveIndicator"></span> Live Feed
+                            </h2>
+                            <button class="text-[10px] text-blue-400 hover:text-blue-300">Menunggu Order...</button>
+                        </div>
+                        <div class="flex-grow overflow-hidden relative min-h-[300px]">
+                            <ul id="activityFeedList" class="space-y-3 absolute inset-0 overflow-y-auto custom-scrollbar pr-2">
+                                <!-- Populated by JS -->
+                            </ul>
+                        </div>
+                    </div>
+
+                    <!-- TOOL 3: AI RESTOCK PREDICTOR -->
+                    <div class="glass-card rounded-2xl p-5 border border-zinc-700/50 bg-gradient-to-b from-zinc-900 to-zinc-950">
+                        <h2 class="text-sm font-display font-bold text-nexa-gold mb-4"><i class="fas fa-robot mr-2"></i>AI Restock Predictor</h2>
+                        <div class="space-y-3">
+                            <div>
+                                <div class="flex justify-between text-xs mb-1"><span class="text-zinc-400" id="predLabelWhey">Whey Protein (Stok: ...)</span> <span class="text-red-400 font-bold" id="predWhey">Kalkulasi...</span></div>
+                                <div class="w-full bg-zinc-800 rounded-full h-1.5"><div class="bg-red-500 h-1.5 rounded-full" style="width: 25%"></div></div>
+                            </div>
+                            <div>
+                                <div class="flex justify-between text-xs mb-1"><span class="text-zinc-400" id="predLabelEnergy">Energy (Stok: ...)</span> <span class="text-yellow-400 font-bold" id="predEnergy">Kalkulasi...</span></div>
+                                <div class="w-full bg-zinc-800 rounded-full h-1.5"><div class="bg-yellow-500 h-1.5 rounded-full" style="width: 50%"></div></div>
+                            </div>
+                            <div>
+                                <div class="flex justify-between text-xs mb-1"><span class="text-zinc-400" id="predLabelLyte">Lyte (Stok: ...)</span> <span class="text-emerald-400 font-bold" id="predLyte">Kalkulasi...</span></div>
+                                <div class="w-full bg-zinc-800 rounded-full h-1.5"><div class="bg-emerald-500 h-1.5 rounded-full" style="width: 80%"></div></div>
+                            </div>
+                            <!-- Apparels Predictor -->
+                            <div class="pt-2 border-t border-zinc-800/50">
+                                <div class="flex justify-between text-xs mb-1"><span class="text-zinc-500">Apparel & Merch</span> <span class="text-blue-400 font-bold" id="predMerch">Auto-Manage</span></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TOOL 11: KATALOG & STATUS PRODUK -->
+            <div class="mt-4">
+                <h2 class="text-xl font-display font-bold text-white mb-4"><i class="fas fa-boxes text-nexa-gold mr-2"></i>Katalog Suplemen & Merchandise</h2>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                    
+                    <!-- Suplemen -->
+                    <div class="glass-card rounded-2xl overflow-hidden border border-zinc-700/50 group hover:border-nexa-whey/50 transition duration-300">
+                        <div class="h-48 overflow-hidden relative bg-zinc-800">
+                            <img src="whey.jpeg" alt="Whey Protein" class="w-full h-full object-cover group-hover:scale-110 transition duration-500 opacity-90 group-hover:opacity-100 mix-blend-screen" onerror="this.src='https://via.placeholder.com/400x300/eab308/18181b?text=WHEY+PROTEIN'">
+                            <div class="absolute top-3 right-3 bg-zinc-900/90 backdrop-blur px-3 py-1 rounded-full border border-yellow-500/50 text-xs font-bold text-yellow-400 shadow-lg shadow-yellow-500/20">Rp 699.000</div>
+                        </div>
+                        <div class="p-5">
+                            <h3 class="text-lg font-display font-bold text-white mb-1">NEX-A Whey Protein</h3>
+                            <p class="text-xs text-zinc-400 mb-4 h-8">Isolate Protein murni untuk pemulihan otot maksimal dengan penyerapan cepat.</p>
+                            <div class="space-y-3">
+                                <div class="flex justify-between items-center text-sm border-b border-zinc-800 pb-2"><span class="text-zinc-500"><i class="fas fa-vial mr-2"></i>Kandungan</span><span class="text-zinc-300 font-medium text-right text-xs">25g Protein, 5g BCAA</span></div>
+                                <div class="flex justify-between items-center text-sm border-b border-zinc-800 pb-2"><span class="text-zinc-500"><i class="fas fa-box mr-2"></i>Stok Gudang</span><span class="text-emerald-400 font-bold" id="stockWhey">...</span></div>
+                                <div class="flex justify-between items-center text-sm pt-1"><span class="text-zinc-500"><i class="fas fa-shopping-cart mr-2 text-nexa-whey"></i>Total Terjual</span><span class="text-yellow-400 font-bold text-lg" id="prodWheySold">0 Pcs</span></div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="glass-card rounded-2xl overflow-hidden border border-zinc-700/50 group hover:border-nexa-energy/50 transition duration-300">
+                        <div class="h-48 overflow-hidden relative bg-zinc-800">
+                            <img src="energy.jpeg" alt="Energy Booster" class="w-full h-full object-cover group-hover:scale-110 transition duration-500 opacity-90 group-hover:opacity-100 mix-blend-screen" onerror="this.src='https://via.placeholder.com/400x300/ef4444/18181b?text=ENERGY+BOOSTER'">
+                            <div class="absolute top-3 right-3 bg-zinc-900/90 backdrop-blur px-3 py-1 rounded-full border border-red-500/50 text-xs font-bold text-red-400 shadow-lg shadow-red-500/20">Rp 349.000</div>
+                        </div>
+                        <div class="p-5">
+                            <h3 class="text-lg font-display font-bold text-white mb-1">NEX-A Energy</h3>
+                            <p class="text-xs text-zinc-400 mb-4 h-8">Pre-workout penambah stamina & fokus tajam tanpa efek crash atau debar.</p>
+                            <div class="space-y-3">
+                                <div class="flex justify-between items-center text-sm border-b border-zinc-800 pb-2"><span class="text-zinc-500"><i class="fas fa-vial mr-2"></i>Kandungan</span><span class="text-zinc-300 font-medium text-right text-xs">200mg Caffeine,<br>Beta-Alanine</span></div>
+                                <div class="flex justify-between items-center text-sm border-b border-zinc-800 pb-2"><span class="text-zinc-500"><i class="fas fa-box mr-2"></i>Stok Gudang</span><span class="text-emerald-400 font-bold" id="stockEnergy">...</span></div>
+                                <div class="flex justify-between items-center text-sm pt-1"><span class="text-zinc-500"><i class="fas fa-shopping-cart mr-2 text-nexa-energy"></i>Total Terjual</span><span class="text-red-400 font-bold text-lg" id="prodEnergySold">0 Pcs</span></div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="glass-card rounded-2xl overflow-hidden border border-zinc-700/50 group hover:border-nexa-lyte/50 transition duration-300">
+                        <div class="h-48 overflow-hidden relative bg-zinc-800">
+                            <img src="rehydrate.jpeg" alt="Lyte Rehydrate" class="w-full h-full object-cover group-hover:scale-110 transition duration-500 opacity-90 group-hover:opacity-100 mix-blend-screen" onerror="this.src='https://via.placeholder.com/400x300/06b6d4/18181b?text=LYTE+REHYDRATE'">
+                            <div class="absolute top-3 right-3 bg-zinc-900/90 backdrop-blur px-3 py-1 rounded-full border border-cyan-500/50 text-xs font-bold text-cyan-400 shadow-lg shadow-cyan-500/20">Rp 289.000</div>
+                        </div>
+                        <div class="p-5">
+                            <h3 class="text-lg font-display font-bold text-white mb-1">NEX-A Lyte (Rehydrate)</h3>
+                            <p class="text-xs text-zinc-400 mb-4 h-8">Isotonik & elektrolit cepat serap untuk mengembalikan cairan tubuh yang hilang.</p>
+                            <div class="space-y-3">
+                                <div class="flex justify-between items-center text-sm border-b border-zinc-800 pb-2"><span class="text-zinc-500"><i class="fas fa-vial mr-2"></i>Kandungan</span><span class="text-zinc-300 font-medium text-right text-xs">Sodium, Potassium,<br>Magnesium</span></div>
+                                <div class="flex justify-between items-center text-sm border-b border-zinc-800 pb-2"><span class="text-zinc-500"><i class="fas fa-box mr-2"></i>Stok Gudang</span><span class="text-emerald-400 font-bold" id="stockLyte">...</span></div>
+                                <div class="flex justify-between items-center text-sm pt-1"><span class="text-zinc-500"><i class="fas fa-shopping-cart mr-2 text-nexa-lyte"></i>Total Terjual</span><span class="text-cyan-400 font-bold text-lg" id="prodLyteSold">0 Pcs</span></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Merchandise Baru -->
+                    <div class="glass-card rounded-2xl overflow-hidden border border-zinc-700/50 group hover:border-zinc-400 transition duration-300">
+                        <div class="h-48 overflow-hidden relative bg-zinc-800 flex items-center justify-center">
+                            <img src="baju.jpeg" alt="Baju Kaos" class="w-full h-full object-cover group-hover:scale-110 transition duration-500 opacity-80 group-hover:opacity-100">
+                            <div class="absolute top-3 right-3 bg-zinc-900/90 backdrop-blur px-3 py-1 rounded-full border border-zinc-500/50 text-xs font-bold text-zinc-300 shadow-lg">Rp 149.000</div>
+                        </div>
+                        <div class="p-5">
+                            <h3 class="text-lg font-display font-bold text-white mb-1">NEX-A T-Shirt (Baju)</h3>
+                            <p class="text-xs text-zinc-400 mb-4 h-8">Kaos olahraga dry-fit premium dengan logo NEX-A untuk kenyamanan maksimal.</p>
+                            <div class="space-y-3">
+                                <div class="flex justify-between items-center text-sm border-b border-zinc-800 pb-2"><span class="text-zinc-500"><i class="fas fa-tag mr-2"></i>Tipe</span><span class="text-zinc-300 font-medium text-xs">Apparel / Dry-fit</span></div>
+                                <div class="flex justify-between items-center text-sm border-b border-zinc-800 pb-2"><span class="text-zinc-500"><i class="fas fa-box mr-2"></i>Stok Gudang</span><span class="text-emerald-400 font-bold" id="stockBaju">...</span></div>
+                                <div class="flex justify-between items-center text-sm pt-1"><span class="text-zinc-500"><i class="fas fa-shopping-cart mr-2 text-zinc-300"></i>Total Terjual</span><span class="text-zinc-200 font-bold text-lg" id="prodBajuSold">0 Pcs</span></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="glass-card rounded-2xl overflow-hidden border border-zinc-700/50 group hover:border-zinc-400 transition duration-300">
+                        <div class="h-48 overflow-hidden relative bg-zinc-800 flex items-center justify-center">
+                            <img src="celana.jpeg" alt="Celana Olahraga" class="w-full h-full object-cover group-hover:scale-110 transition duration-500 opacity-80 group-hover:opacity-100">
+                            <div class="absolute top-3 right-3 bg-zinc-900/90 backdrop-blur px-3 py-1 rounded-full border border-zinc-500/50 text-xs font-bold text-zinc-300 shadow-lg">Rp 199.000</div>
+                        </div>
+                        <div class="p-5">
+                            <h3 class="text-lg font-display font-bold text-white mb-1">NEX-A Shorts (Celana)</h3>
+                            <p class="text-xs text-zinc-400 mb-4 h-8">Celana pendek olahraga bahan ringan, fleksibel dan mudah menyerap keringat.</p>
+                            <div class="space-y-3">
+                                <div class="flex justify-between items-center text-sm border-b border-zinc-800 pb-2"><span class="text-zinc-500"><i class="fas fa-tag mr-2"></i>Tipe</span><span class="text-zinc-300 font-medium text-xs">Apparel / Shorts</span></div>
+                                <div class="flex justify-between items-center text-sm border-b border-zinc-800 pb-2"><span class="text-zinc-500"><i class="fas fa-box mr-2"></i>Stok Gudang</span><span class="text-emerald-400 font-bold" id="stockCelana">...</span></div>
+                                <div class="flex justify-between items-center text-sm pt-1"><span class="text-zinc-500"><i class="fas fa-shopping-cart mr-2 text-zinc-300"></i>Total Terjual</span><span class="text-zinc-200 font-bold text-lg" id="prodCelanaSold">0 Pcs</span></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="glass-card rounded-2xl overflow-hidden border border-zinc-700/50 group hover:border-blue-400/50 transition duration-300">
+                        <div class="h-48 overflow-hidden relative bg-zinc-800 flex items-center justify-center">
+                            <img src="shaker.jpeg" alt="Shaker Bottle" class="w-full h-full object-cover group-hover:scale-110 transition duration-500 opacity-80 group-hover:opacity-100">
+                            <div class="absolute top-3 right-3 bg-zinc-900/90 backdrop-blur px-3 py-1 rounded-full border border-blue-500/50 text-xs font-bold text-blue-400 shadow-lg">Rp 89.000</div>
+                        </div>
+                        <div class="p-5">
+                            <h3 class="text-lg font-display font-bold text-white mb-1">NEX-A Shaker Bottle</h3>
+                            <p class="text-xs text-zinc-400 mb-4 h-8">Botol minum 700ml anti-bocor dengan saringan, ideal untuk mix Whey & Energy.</p>
+                            <div class="space-y-3">
+                                <div class="flex justify-between items-center text-sm border-b border-zinc-800 pb-2"><span class="text-zinc-500"><i class="fas fa-tag mr-2"></i>Tipe</span><span class="text-zinc-300 font-medium text-xs">Aksesoris / BPA-Free</span></div>
+                                <div class="flex justify-between items-center text-sm border-b border-zinc-800 pb-2"><span class="text-zinc-500"><i class="fas fa-box mr-2"></i>Stok Gudang</span><span class="text-emerald-400 font-bold" id="stockShaker">...</span></div>
+                                <div class="flex justify-between items-center text-sm pt-1"><span class="text-zinc-500"><i class="fas fa-shopping-cart mr-2 text-blue-400"></i>Total Terjual</span><span class="text-blue-400 font-bold text-lg" id="prodShakerSold">0 Pcs</span></div>
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+
+            <!-- TOOL 13: VALUASI SAHAM PT NEX-A -->
+            <div class="glass-card rounded-2xl p-8 mt-6 border border-blue-500/30 relative overflow-hidden">
+                <div class="absolute right-0 top-0 w-1/3 h-full bg-blue-900/10 blur-3xl -z-10"></div>
+                <div class="flex flex-col md:flex-row justify-between items-start mb-6 gap-4">
+                    <div>
+                        <h2 class="text-2xl font-display font-bold text-white"><i class="fas fa-chart-line text-blue-400 mr-2"></i>Valuasi Saham PT NEX-A (Founders Equity)</h2>
+                        <p class="text-xs text-zinc-400 mt-1">Nilai aset perusahaan (Capital Gain) milik Anda dan Rekan, didorong oleh pertumbuhan omzet organik (<span class="dynamic-date-range">...</span>).</p>
+                    </div>
+                    <div class="bg-blue-900/40 text-blue-400 px-4 py-2 rounded-full text-xs font-bold border border-blue-500/50 flex items-center gap-2 shadow-[0_0_15px_rgba(59,130,246,0.2)]">
+                        <span class="w-2.5 h-2.5 rounded-full bg-blue-400 animate-pulse" id="stockLiveIndicator"></span> Market Buka (Live)
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                    <div class="col-span-1 space-y-4">
+                        <div class="bg-zinc-900/80 p-5 rounded-xl border border-zinc-800">
+                            <div class="text-xs text-zinc-500 mb-1">Harga per Lembar Saham</div>
+                            <div class="font-bold text-4xl text-emerald-400 font-mono flex items-center gap-2 mb-1">
+                                <span id="currentStockPrice">Rp 0</span>
+                            </div>
+                            <div class="text-xs font-bold text-emerald-500 flex items-center gap-1" id="stockTrendLabel"><i class="fas fa-caret-up"></i> +0.00% (Real-time)</div>
+                            <p class="text-[10px] text-zinc-500 mt-3 pt-3 border-t border-zinc-800">Total Beredar: 1.000.000 Lembar Saham Tertutup</p>
+                        </div>
+                        
+                        <div class="bg-zinc-900/80 p-5 rounded-xl border border-zinc-800">
+                            <div class="text-xs text-zinc-500 mb-1">Estimasi Valuasi Perusahaan PT NEX-A</div>
+                            <div class="font-bold text-2xl text-white font-mono" id="totalValuation">Rp 0</div>
+                        </div>
+
+                        <div class="bg-gradient-to-br from-zinc-900 to-zinc-950 p-5 rounded-xl border border-nexa-gold/30 shadow-inner">
+                            <div class="text-xs text-zinc-400 mb-3"><i class="fas fa-users text-nexa-gold mr-1"></i> Kepemilikan Saham (Investor Awal)</div>
+                            <div class="space-y-3">
+                                <div class="flex justify-between items-center text-sm border-b border-zinc-800/50 pb-2">
+                                    <span class="text-zinc-200 font-bold">1. Bos (Anda) <span class="text-[10px] text-emerald-400 font-bold ml-1">760.000 lbr (76%)</span></span>
+                                    <span class="text-nexa-gold font-black font-mono text-lg" id="valBos">Rp 0</span>
+                                </div>
+                                <div class="flex justify-between items-center text-sm">
+                                    <span class="text-zinc-200 font-bold">2. Co-Founder <span class="text-[10px] text-zinc-500 font-normal ml-1">240.000 lbr (24%)</span></span>
+                                    <span class="text-nexa-gold font-black font-mono text-lg" id="valTeman">Rp 0</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="col-span-1 lg:col-span-2 relative w-full h-80 bg-zinc-900/30 rounded-xl border border-zinc-800 p-4">
+                        <canvas id="stockChart"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Grand Summary Board -->
+            <div class="glass-card rounded-2xl p-8 mt-4 border border-nexa-gold/30 relative overflow-hidden">
+                <div class="absolute top-0 right-0 w-64 h-64 bg-nexa-gold/5 rounded-full blur-3xl -z-10"></div>
+                <h2 class="text-2xl font-display font-bold text-nexa-gold mb-2"><i class="fas fa-crown mr-2"></i> Grand Summary (Status: <span class="dynamic-date-end">...</span>)</h2>
+                <p class="text-zinc-300 text-sm mb-6 leading-relaxed max-w-4xl">
+                    Berawal dari stok terbatas di tanggal 6 Maret, bisnis NEX-A mengalami <b>Pertumbuhan Organik</b> secara nyata tiap harinya.
+                </p>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                    <div class="bg-zinc-900/80 p-4 rounded-xl border border-zinc-800">
+                        <div class="text-xs text-zinc-500 mb-1">Pencapaian Terbaik</div>
+                        <div class="font-bold text-white text-lg"><i class="fas fa-globe text-blue-500 mr-1"></i> Web System</div>
+                        <p class="text-xs text-zinc-400 mt-1">Menyumbang mayoritas transaksi secara otomatis di sistem.</p>
+                    </div>
+                    <div class="bg-zinc-900/80 p-4 rounded-xl border border-zinc-800">
+                        <div class="text-xs text-zinc-500 mb-1">Produk Bintang (Star Product)</div>
+                        <div class="font-bold text-nexa-whey text-lg"><i class="fas fa-dumbbell mr-1"></i> Whey Protein</div>
+                        <p class="text-xs text-zinc-400 mt-1">Margin tertinggi dan volume permintaan terus bertambah seiring waktu.</p>
+                    </div>
+                    <div class="bg-zinc-900/80 p-4 rounded-xl border border-zinc-800">
+                        <div class="text-xs text-zinc-500 mb-1">Rekomendasi Owner</div>
+                        <div class="font-bold text-emerald-400 text-sm mt-1">Pantau & Ekspansi</div>
+                        <p class="text-xs text-zinc-400 mt-1">Sistem akan terus merekap data secara live setiap harinya sesuai kalender Anda.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- TAB 2: FINANCE & BIAYA PRODUKSI -->
+        <div id="tab-finance" class="tab-content space-y-6">
+            <div class="glass-card rounded-2xl p-6">
+                <!-- TOMBOL KEMBALI -->
+                <button onclick="switchTab('dashboard')" class="mb-5 text-zinc-400 hover:text-nexa-gold transition flex items-center gap-2 text-sm font-medium w-fit border border-zinc-700/50 px-3 py-1.5 rounded-lg bg-zinc-800/50">
+                    <i class="fas fa-arrow-left"></i> Kembali ke Dashboard
+                </button>
+                
+                <div class="flex flex-col md:flex-row justify-between items-start md:items-end mb-6 gap-4">
+                    <div>
+                        <h2 class="text-2xl font-display font-bold text-white">Analisis Biaya & Laba Bersih</h2>
+                        <p class="text-xs text-zinc-400 mt-1">Perhitungan detail HPP (Suplemen & Merchandise) serta Beban Operasional hingga <span class="dynamic-date-end">...</span></p>
+                    </div>
+                </div>
+
+                <!-- TOOL 12: REVENUE VS COST CHART -->
+                <div class="glass-card rounded-2xl p-6 mb-8 border border-zinc-700/50 bg-zinc-900/30">
+                    <div class="flex justify-between items-center mb-4">
+                        <div>
+                            <h2 class="text-lg font-display font-bold text-white"><i class="fas fa-balance-scale text-emerald-400 mr-2"></i>Kurva Pendapatan vs Pengeluaran</h2>
+                            <p class="text-xs text-zinc-400">Tren Laba Harian (Revenue Hijau vs Cost Merah) selama <span class="dynamic-days">0</span> Hari (Geser ke Kanan <i class="fas fa-arrow-right"></i>)</p>
+                        </div>
+                    </div>
+                    <div class="overflow-x-auto custom-scrollbar w-full pb-2">
+                        <div class="relative h-72" style="min-width: 800px;">
+                            <canvas id="revCostChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                    <!-- Cost Breakdown Table -->
+                    <div class="space-y-4">
+                        <h3 class="text-lg font-bold text-nexa-gold border-b border-zinc-800 pb-2">Rincian Pengeluaran (Costs)</h3>
+                        <div class="bg-zinc-900/50 rounded-xl border border-zinc-800 overflow-hidden">
+                            <table class="w-full text-sm text-left">
+                                <thead class="bg-zinc-800 text-zinc-300">
+                                    <tr><th class="p-3">Kategori (Produk & Operasional)</th><th class="p-3">Detail/Kuantitas</th><th class="p-3 text-right">Total Biaya (Est)</th></tr>
+                                </thead>
+                                <tbody class="divide-y divide-zinc-800 text-zinc-300">
+                                    <tr class="hover:bg-zinc-800/30">
+                                        <td class="p-3 font-semibold text-nexa-whey"><i class="fas fa-box text-xs mr-1"></i> Bahan Baku Whey</td>
+                                        <td class="p-3 text-xs" id="tdWheyQty">...</td>
+                                        <td class="p-3 text-right font-mono" id="tdWheyCost">...</td>
+                                    </tr>
+                                    <tr class="hover:bg-zinc-800/30">
+                                        <td class="p-3 font-semibold text-nexa-energy"><i class="fas fa-bolt text-xs mr-1"></i> Bahan Baku Energy</td>
+                                        <td class="p-3 text-xs" id="tdEnergyQty">...</td>
+                                        <td class="p-3 text-right font-mono" id="tdEnergyCost">...</td>
+                                    </tr>
+                                    <tr class="hover:bg-zinc-800/30">
+                                        <td class="p-3 font-semibold text-nexa-lyte"><i class="fas fa-tint text-xs mr-1"></i> Bahan Baku Lyte</td>
+                                        <td class="p-3 text-xs" id="tdLyteQty">...</td>
+                                        <td class="p-3 text-right font-mono" id="tdLyteCost">...</td>
+                                    </tr>
+                                    <!-- Merchandise Costs -->
+                                    <tr class="hover:bg-zinc-800/30 bg-zinc-800/10">
+                                        <td class="p-3 font-semibold text-zinc-300"><i class="fas fa-tshirt text-xs mr-1"></i> Produksi Baju NEX-A</td>
+                                        <td class="p-3 text-xs" id="tdBajuQty">...</td>
+                                        <td class="p-3 text-right font-mono text-zinc-300" id="tdBajuCost">...</td>
+                                    </tr>
+                                    <tr class="hover:bg-zinc-800/30 bg-zinc-800/10">
+                                        <td class="p-3 font-semibold text-zinc-300"><i class="fas fa-running text-xs mr-1"></i> Produksi Celana</td>
+                                        <td class="p-3 text-xs" id="tdCelanaQty">...</td>
+                                        <td class="p-3 text-right font-mono text-zinc-300" id="tdCelanaCost">...</td>
+                                    </tr>
+                                    <tr class="hover:bg-zinc-800/30 bg-zinc-800/10">
+                                        <td class="p-3 font-semibold text-blue-400"><i class="fas fa-glass-water text-xs mr-1"></i> Produksi Shaker Botol</td>
+                                        <td class="p-3 text-xs" id="tdShakerQty">...</td>
+                                        <td class="p-3 text-right font-mono text-blue-300" id="tdShakerCost">...</td>
+                                    </tr>
+                                    <!-- End Merch Costs -->
+                                    <tr class="hover:bg-zinc-800/30">
+                                        <td class="p-3 font-semibold text-zinc-200"><i class="fas fa-box-open text-xs mr-1"></i> Packaging Suplemen</td>
+                                        <td class="p-3 text-xs text-zinc-500">Botol, Segel, Dus Suplemen</td>
+                                        <td class="p-3 text-right font-mono" id="tdPackCost">...</td>
+                                    </tr>
+                                    <tr class="hover:bg-zinc-800/30">
+                                        <td class="p-3 font-semibold text-zinc-200"><i class="fas fa-shopping-bag text-xs mr-1"></i> Packaging Apparel/Merch</td>
+                                        <td class="p-3 text-xs text-zinc-500">Plastik Sablon, Polymailer</td>
+                                        <td class="p-3 text-right font-mono" id="tdPackMerchCost">...</td>
+                                    </tr>
+                                    <tr class="hover:bg-zinc-800/30">
+                                        <td class="p-3 font-semibold text-blue-400"><i class="fas fa-bullhorn text-xs mr-1"></i> Biaya Iklan (Ads)</td>
+                                        <td class="p-3 text-xs text-zinc-500">Meta Ads & Google Ads</td>
+                                        <td class="p-3 text-right font-mono text-red-400" id="tdAdsCost">...</td>
+                                    </tr>
+                                    <tr class="hover:bg-zinc-800/30">
+                                        <td class="p-3 font-semibold text-purple-400"><i class="fas fa-users text-xs mr-1"></i> Gaji Pokok Tim</td>
+                                        <td class="p-3 text-xs text-zinc-500">8 Sales + 3 Admin (Proporsional)</td>
+                                        <td class="p-3 text-right font-mono text-red-400" id="tdSalaryCost">...</td>
+                                    </tr>
+                                    <tr class="hover:bg-zinc-800/30">
+                                        <td class="p-3 font-semibold text-yellow-400"><i class="fas fa-gift text-xs mr-1"></i> Cadangan THR</td>
+                                        <td class="p-3 text-xs text-zinc-500">Penyisihan harian</td>
+                                        <td class="p-3 text-right font-mono text-red-400" id="tdTHRCost">...</td>
+                                    </tr>
+                                    <tr class="hover:bg-zinc-800/30">
+                                        <td class="p-3 font-semibold text-zinc-400"><i class="fas fa-receipt text-xs mr-1"></i> Operasional & Klaim</td>
+                                        <td class="p-3 text-xs text-zinc-500">Bensin, Parkir, Makan Sales</td>
+                                        <td class="p-3 text-right font-mono text-red-400" id="tdOpsCost">...</td>
+                                    </tr>
+                                </tbody>
+                                <tfoot class="bg-red-900/20 border-t-2 border-red-900">
+                                    <tr>
+                                        <td colspan="2" class="p-3 font-bold text-red-400 uppercase text-right">Total Seluruh Pengeluaran</td>
+                                        <td class="p-3 text-right font-bold text-red-400 font-mono text-lg" id="tdTotalCost">...</td>
+                                    </tr>
+                                </tfoot>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div class="space-y-6">
+                        <!-- Profit Calculator -->
+                        <div class="space-y-4">
+                            <h3 class="text-lg font-bold text-emerald-400 border-b border-zinc-800 pb-2">Kalkulator Laba (Profitability)</h3>
+                            <div class="bg-zinc-900/50 p-6 rounded-xl border border-zinc-800">
+                                <div class="flex justify-between items-center mb-4">
+                                    <span class="text-zinc-400">Total Omzet (Revenue)</span>
+                                    <span class="text-xl font-bold text-emerald-400 font-mono" id="calcRevenue">...</span>
+                                </div>
+                                <div class="flex justify-between items-center mb-4 pb-4 border-b border-zinc-700 border-dashed">
+                                    <span class="text-zinc-400">Total Biaya (Costs)</span>
+                                    <span class="text-xl font-bold text-red-400 font-mono" id="calcCost">...</span>
+                                </div>
+                                <div class="flex justify-between items-center bg-zinc-800 p-4 rounded-lg border border-zinc-700">
+                                    <span class="text-white font-bold text-lg uppercase tracking-wider">Net Profit</span>
+                                    <span class="text-3xl font-black text-nexa-gold font-mono" id="calcProfit">...</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- TOOL 5: KALKULATOR KOMISI DINAMIS -->
+                        <div class="space-y-4">
+                            <h3 class="text-lg font-bold text-purple-400 border-b border-zinc-800 pb-2"><i class="fas fa-calculator mr-2"></i>Kalkulator Bonus/Komisi Sales</h3>
+                            <div class="bg-zinc-900/50 p-5 rounded-xl border border-zinc-800 border-dashed">
+                                <div class="grid grid-cols-2 gap-4 mb-4">
+                                    <div>
+                                        <label class="text-xs text-zinc-500 block mb-1">Pilih Sales Rep</label>
+                                        <select id="calcRepSelect" class="w-full bg-zinc-800 border border-zinc-700 text-white rounded p-2 text-sm outline-none" onchange="updateCommissionCalc()">
+                                            <option value="Randy1">Randy1</option>
+                                            <option value="Aldo">Aldo</option>
+                                            <option value="Putra">Putra</option>
+                                            <option value="Randi2">Randi2</option>
+                                            <option value="gino">Gino</option>
+                                            <option value="fael">Fael</option>
+                                            <option value="nova">Nova</option>
+                                            <option value="anggy">Anggy</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label class="text-xs text-zinc-500 block mb-1">Total Omzet Rep (Rp)</label>
+                                        <div id="calcRepOmzet" class="bg-zinc-800 border border-zinc-700 text-zinc-300 rounded p-2 text-sm font-mono truncate">0</div>
+                                    </div>
+                                </div>
+                                <div class="mb-4">
+                                    <label class="text-xs text-zinc-500 block mb-1 flex justify-between">
+                                        <span>Persentase Komisi (%)</span>
+                                        <span id="calcPercentVal" class="text-nexa-gold font-bold">10%</span>
+                                    </label>
+                                    <input type="range" id="calcPercentSlider" min="1" max="25" value="10" class="w-full accent-nexa-gold cursor-pointer" oninput="updateCommissionCalc()">
+                                </div>
+                                <div class="flex justify-between items-center bg-purple-900/20 p-3 rounded border border-purple-900/50">
+                                    <span class="text-purple-300 font-bold text-sm">Estimasi Payout:</span>
+                                    <span id="calcPayout" class="text-xl font-black text-purple-400 font-mono">Rp 0</span>
+                                </div>
+                                <button onclick="showToast('Data Payout Komisi berhasil dikirim ke bagian Finance (Simulasi)', 'success')" class="w-full mt-3 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-xs py-2 rounded transition border border-zinc-700">Approve & Ajukan Pencairan</button>
+                            </div>
+                        </div>
+
+                        <!-- NEW TOOL 9: ROAS (Return On Ad Spend) ANALYZER -->
+                        <div class="space-y-4">
+                            <h3 class="text-lg font-bold text-blue-400 border-b border-zinc-800 pb-2"><i class="fas fa-bullseye mr-2"></i>Kinerja Web Ads (ROAS)</h3>
+                            <div class="bg-zinc-900/50 p-5 rounded-xl border border-zinc-800 flex flex-col justify-center items-center text-center">
+                                <div class="text-xs text-zinc-400 mb-1">Return on Ad Spend</div>
+                                <div class="text-4xl font-black text-blue-400 mb-2" id="calcRoas">0x</div>
+                                <p class="text-xs text-zinc-500 mb-4">Setiap Rp 1 diiklankan menghasilkan Rp <span id="calcRoasNum">0</span></p>
+                                <div class="w-full grid grid-cols-2 gap-2 text-xs">
+                                    <div class="bg-zinc-800 p-2 rounded border border-zinc-700">Ads: <span class="text-red-400 font-bold" id="roasAdsSpend">Rp ...</span></div>
+                                    <div class="bg-zinc-800 p-2 rounded border border-zinc-700">Web Rev: <span class="text-emerald-400 font-bold" id="calcWebRev">Rp 0</span></div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- NEW TOOL 10: CASHFLOW HEALTH -->
+                        <div class="space-y-4">
+                            <h3 class="text-lg font-bold text-emerald-400 border-b border-zinc-800 pb-2"><i class="fas fa-money-check-alt mr-2"></i>Status Arus Kas (Cashflow)</h3>
+                            <div class="bg-zinc-900/50 p-5 rounded-xl border border-zinc-800">
+                                <div class="flex justify-between items-center mb-2">
+                                    <div class="text-xs text-zinc-400"><i class="fas fa-circle text-emerald-500 text-[8px] mr-1"></i>Liquid Cash (Laba Bersih)</div>
+                                    <div class="font-bold text-emerald-400 text-sm" id="cfLiquid">Rp 0</div>
+                                </div>
+                                <div class="flex justify-between items-center mb-3">
+                                    <div class="text-xs text-zinc-400"><i class="fas fa-circle text-amber-500 text-[8px] mr-1"></i>Nilai Barang di Gudang (Berdasarkan Stok Tersisa)</div>
+                                    <div class="font-bold text-amber-400 text-sm" id="cfInventory">Rp 0</div>
+                                </div>
+                                <div class="w-full h-4 rounded-full bg-zinc-800 flex overflow-hidden">
+                                    <div id="cfBarLiquid" class="bg-emerald-500 h-full" style="width: 70%"></div>
+                                    <div id="cfBarInventory" class="bg-amber-500 h-full" style="width: 30%"></div>
+                                </div>
+                                <p class="text-[10px] text-zinc-500 mt-2 text-center">Rasio ideal: Liquid Cash > Nilai Barang Gudang</p>
+                            </div>
+                        </div>
+
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- TAB 3: ACCOUNTABILITY LOG -->
+        <div id="tab-logs" class="tab-content">
+            <div class="glass-card rounded-2xl p-6">
+                <!-- TOMBOL KEMBALI -->
+                <button onclick="switchTab('dashboard')" class="mb-5 text-zinc-400 hover:text-nexa-gold transition flex items-center gap-2 text-sm font-medium w-fit border border-zinc-700/50 px-3 py-1.5 rounded-lg bg-zinc-800/50">
+                    <i class="fas fa-arrow-left"></i> Kembali ke Dashboard
+                </button>
+                
+                <!-- Summary 8 Sales -->
+                <div class="mb-10">
+                    <h2 class="text-xl font-display font-bold text-nexa-gold mb-1"><i class="fas fa-medal mr-2"></i>Rekap Total Performa 8 Sales & Web</h2>
+                    <p class="text-xs text-zinc-400 mb-4">Akumulasi pencapaian dan total omzet per individu dari <span class="dynamic-date-range">...</span></p>
+                    <div class="overflow-x-auto custom-scrollbar pb-2">
+                        <table class="w-full text-left border-collapse whitespace-nowrap">
+                            <thead>
+                                <tr class="text-zinc-400 text-xs uppercase tracking-wider border-b border-zinc-800 bg-zinc-900/80">
+                                    <th class="p-4 font-semibold rounded-tl-lg text-center">Rank</th>
+                                    <th class="p-4 font-semibold">Nama Sales</th>
+                                    <th class="p-4 font-semibold text-center">Energy</th>
+                                    <th class="p-4 font-semibold text-center">Lyte</th>
+                                    <th class="p-4 font-semibold text-center">Whey</th>
+                                    <th class="p-4 font-semibold text-center text-zinc-300">Merch/Apparel</th>
+                                    <th class="p-4 font-semibold text-right">Total Omzet (Rp)</th>
+                                    <th class="p-4 font-semibold text-center rounded-tr-lg">Validasi Global</th>
+                                </tr>
+                            </thead>
+                            <tbody id="summaryTableBody" class="text-sm divide-y divide-zinc-800/50">
+                                <!-- Injected by JS -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 gap-4 border-t border-zinc-800 pt-8">
+                    <div>
+                        <h2 class="text-lg font-display font-bold text-white">Log Penjualan Harian Lengkap</h2>
+                        <p class="text-xs text-zinc-400">Tercatat untuk 8 Sales + Web (Termasuk Suplemen & Merch)</p>
+                    </div>
+                    <div class="flex flex-wrap gap-2">
+                        <select id="salesFilter" class="bg-zinc-800 border border-zinc-700 text-zinc-300 text-sm rounded-lg focus:ring-blue-500 outline-none cursor-pointer px-3 py-2">
+                            <option value="all">Semua Tim</option>
+                            <option value="Randy1">Randy1</option>
+                            <option value="Aldo">Aldo</option>
+                            <option value="Putra">Putra</option>
+                            <option value="Randi2">Randi2</option>
+                            <option value="gino">Gino</option>
+                            <option value="fael">Fael</option>
+                            <option value="nova">Nova</option>
+                            <option value="anggy">Anggy</option>
+                            <option value="web">Web System</option>
+                        </select>
+                        <button onclick="showToast('Data CSV siap diunduh.', 'success')" class="bg-nexa-gold text-zinc-900 font-bold px-4 py-2 rounded-lg text-sm hover:bg-yellow-400 transition flex items-center gap-2 cursor-pointer">
+                            <i class="fas fa-file-csv"></i> Download CSV
+                        </button>
+                    </div>
+                </div>
+
+                <div class="overflow-x-auto custom-scrollbar pb-2 min-h-[500px]">
+                    <table class="w-full text-left border-collapse whitespace-nowrap">
+                        <thead>
+                            <tr class="text-zinc-400 text-xs uppercase tracking-wider border-b border-zinc-800 bg-zinc-900/50">
+                                <th class="p-4 font-semibold rounded-tl-lg">Tanggal</th>
+                                <th class="p-4 font-semibold">Nama Sales</th>
+                                <th class="p-4 font-semibold text-center">Energy</th>
+                                <th class="p-4 font-semibold text-center">Lyte</th>
+                                <th class="p-4 font-semibold text-center">Whey</th>
+                                <th class="p-4 font-semibold text-center text-zinc-300">Merch</th>
+                                <th class="p-4 font-semibold text-right">Total (Rp)</th>
+                                <th class="p-4 font-semibold text-center rounded-tr-lg">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody id="accountabilityTable" class="text-sm divide-y divide-zinc-800/50">
+                            <!-- Injected by JS Generator -->
+                        </tbody>
+                    </table>
+                </div>
+                
+                <!-- Pagination -->
+                <div class="flex flex-col sm:flex-row justify-between items-center mt-4 text-xs text-zinc-400 pt-4 border-t border-zinc-800 gap-3">
+                    <span id="paginationInfo">Menampilkan ... dari ... entri</span>
+                    <div class="flex gap-1 items-center">
+                        <button id="btnPrev" class="px-3 py-1.5 bg-zinc-800 rounded hover:bg-zinc-700 disabled:opacity-30 disabled:cursor-not-allowed transition" onclick="changePage(-1)"><i class="fas fa-chevron-left"></i></button>
+                        <div id="pageNumbers" class="flex gap-1"></div>
+                        <button id="btnNext" class="px-3 py-1.5 bg-zinc-800 rounded hover:bg-zinc-700 disabled:opacity-30 disabled:cursor-not-allowed transition" onclick="changePage(1)"><i class="fas fa-chevron-right"></i></button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    </main>
+
+    <!-- PROOF MODAL -->
+    <div id="proofModal" class="fixed inset-0 z-[100] flex justify-center items-center modal-overlay backdrop-blur-sm bg-black/70">
+        <div class="glass-card border border-zinc-700 rounded-2xl w-full max-w-lg mx-4 overflow-hidden modal-content shadow-2xl shadow-black">
+            <div class="bg-zinc-900 px-6 py-4 flex justify-between items-center border-b border-zinc-800">
+                <div>
+                    <h3 class="font-bold text-white flex items-center gap-2"><i class="fas fa-file-invoice-dollar text-nexa-gold"></i> Bukti Transaksi</h3>
+                    <p class="text-xs text-zinc-400 mt-1" id="modalSubInfo">Menunggu data...</p>
+                </div>
+                <button onclick="closeModal()" class="text-zinc-400 hover:text-white transition w-8 h-8 rounded-full bg-zinc-800 flex items-center justify-center cursor-pointer"><i class="fas fa-times"></i></button>
+            </div>
+            
+            <div class="p-6">
+                <div class="bg-zinc-950 rounded-xl border border-zinc-800 p-4 mb-4 flex gap-4 items-center">
+                    <div class="w-12 h-12 rounded-full bg-emerald-900/50 flex items-center justify-center text-emerald-400 text-xl font-bold border border-emerald-800"><i class="fas fa-check-double"></i></div>
+                    <div>
+                        <div class="text-sm text-zinc-400 mb-0.5">Sistem Bank ter-Sinkronisasi</div>
+                        <div class="font-bold text-emerald-400 flex items-center gap-1">DANA DITERIMA <i class="fas fa-check-circle"></i></div>
+                    </div>
+                    <div class="ml-auto text-right">
+                        <div class="text-[10px] text-zinc-500 mb-0.5">No. Referensi</div>
+                        <div class="font-mono text-xs text-zinc-300 bg-zinc-800 px-2 py-1 rounded" id="modalRefId">INV-000</div>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-4 mb-4 text-sm">
+                    <div class="bg-zinc-800/50 p-3 rounded-lg border border-zinc-700/50">
+                        <span class="block text-xs text-zinc-500 mb-1">Entitas Sales</span>
+                        <span class="font-bold text-white flex items-center gap-2 capitalize" id="modalRepName">Nama</span>
+                    </div>
+                    <div class="bg-zinc-800/50 p-3 rounded-lg border border-zinc-700/50">
+                        <span class="block text-xs text-zinc-500 mb-1">Total Validasi Setoran</span>
+                        <span class="font-bold text-nexa-gold" id="modalAmount">Rp 0</span>
+                    </div>
+                </div>
+
+                <div class="w-full h-32 bg-zinc-900 rounded-lg border border-dashed border-zinc-700 flex flex-col items-center justify-center relative overflow-hidden group">
+                    <i class="fas fa-image text-3xl text-zinc-600 mb-2 relative z-10"></i>
+                    <p class="text-xs text-zinc-500 relative z-10">Dokumen PDF/JPG Mutasi Aman di Server</p>
+                    <button onclick="showToast('Sistem sedang mengunduh gambar beresolusi tinggi...', 'info')" class="absolute inset-0 flex items-center justify-center bg-black/70 opacity-0 group-hover:opacity-100 transition backdrop-blur-sm z-20 font-bold text-white text-sm cursor-pointer"><i class="fas fa-download mr-2"></i> Akses Dokumen</button>
+                </div>
+            </div>
+            
+            <div class="bg-zinc-900 px-6 py-4 flex justify-end border-t border-zinc-800">
+                <button class="px-6 py-2 rounded-lg text-sm font-semibold text-zinc-900 bg-nexa-gold hover:bg-yellow-400 transition shadow-[0_0_15px_rgba(251,191,36,0.3)] cursor-pointer" onclick="closeModal()">Selesai</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Container -->
+    <div id="toast-container"></div>
+
+    <script>
+        // --- REAL-TIME DATE LOGIC ---
+        const startDate = new Date('2026-03-06T00:00:00');
+        const endDate = new Date(); // MENGAMBIL TANGGAL HARI INI SECARA REAL-TIME
+        endDate.setHours(23, 59, 59, 999);
+        
+        // Cek jika hari ini masih sebelum tanggal mulai (fallback)
+        if(endDate < startDate) endDate.setTime(startDate.getTime() + (1000 * 60 * 60 * 24 * 7));
+
+        const diffTime = Math.abs(endDate - startDate);
+        const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+        
+        const formatOpts = { day: 'numeric', month: 'short', year: 'numeric' };
+        const formatOptsShort = { day: 'numeric', month: 'short' };
+        const endDateStr = endDate.toLocaleDateString('id-ID', formatOpts);
+        const endDateShort = endDate.toLocaleDateString('id-ID', formatOptsShort);
+        
+        const dateRangeStr = `6 Mar - ${endDateStr}`;
+        const dateRangeShort = `6 Mar - ${endDateShort}`;
+
+        // Inject dynamic dates to UI
+        document.querySelectorAll('.dynamic-date-range').forEach(el => el.innerText = dateRangeStr);
+        document.querySelectorAll('.dynamic-date-end').forEach(el => el.innerText = endDateStr);
+        document.querySelectorAll('.dynamic-date-short').forEach(el => el.innerText = dateRangeShort);
+        document.querySelectorAll('.dynamic-days').forEach(el => el.innerText = diffDays);
+
+        // --- UI Interactions ---
+        function switchTab(tabId) {
+            document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+            document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
+            
+            const selectedTab = document.getElementById(`tab-${tabId}`);
+            if (selectedTab) selectedTab.classList.add('active');
+            
+            if(tabId === 'dashboard' && document.querySelectorAll('.tab-btn')[0]) document.querySelectorAll('.tab-btn')[0].classList.add('active');
+            else if(tabId === 'finance' && document.querySelectorAll('.tab-btn')[1]) document.querySelectorAll('.tab-btn')[1].classList.add('active');
+            else if(tabId === 'logs' && document.querySelectorAll('.tab-btn')[2]) document.querySelectorAll('.tab-btn')[2].classList.add('active');
+        }
+
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            if (!container) return;
+            const toast = document.createElement('div');
+            let borderColor = type === 'success' ? 'border-emerald-500' : (type === 'error' ? 'border-red-500' : 'border-nexa-gold');
+            let icon = type === 'success' ? '<i class="fas fa-check-circle text-emerald-500"></i>' : '<i class="fas fa-info-circle text-nexa-gold"></i>';
+            
+            toast.className = `toast glass-card border-l-4 ${borderColor} p-4 rounded shadow-lg flex items-center gap-3 min-w-[300px] z-50`;
+            toast.innerHTML = `<div class="text-lg">${icon}</div><div class="text-sm font-medium text-white">${message}</div>`;
+            container.appendChild(toast);
+            
+            setTimeout(() => toast.classList.add('show'), 10);
+            setTimeout(() => { toast.classList.remove('show'); setTimeout(() => toast.remove(), 300); }, 3000);
+        }
+
+        function formatRp(num) {
+            return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(num);
+        }
+
+        // --- CORE DATA GENERATOR & INVENTORY SYSTEM ---
+        const prices = { e: 349000, l: 289000, w: 699000, b: 149000, c: 199000, s: 89000 };
+        const costs = { 
+            eHPP: 140000, lHPP: 110000, wHPP: 295000, pack: 15000, 
+            bHPP: 85000, cHPP: 110000, sHPP: 45000, packMerch: 5000, 
+            salaryPerDay: 72500000 / 75, thrPerDay: 29000000 / 75, opsLainPerDay: 15000000 / 75, adsCostPerDay: 215000000 / 75
+        };
+        
+        // Modal Awal (Initial Stock pada 6 Maret)
+        let currentStock = { e: 200, l: 200, w: 300, b: 50, c: 50, s: 100 };
+
+        const repsList = ['Randy1', 'Aldo', 'Putra', 'Randi2', 'gino', 'fael', 'nova', 'anggy', 'web'];
+        let allData = [];
+        let totalItemsGlobal = { e: 0, l: 0, w: 0, b: 0, c: 0, s: 0 };
+        let totalRevenueGlobal = 0;
+        let repRevenueMap = {};
+        repsList.forEach(r => repRevenueMap[r] = 0);
+
+        let dailyStockData = [];
+        let currentStockPrice = 1000; 
+        const totalShares = 1000000; 
+
+        // Fungsi Auto-Restock Gudang Skala Eksponensial
+        function checkRestock(itemKey, isLive = false) {
+            let threshold = (itemKey === 'b' || itemKey === 'c' || itemKey === 's') ? 20 : 50;
+            if (currentStock[itemKey] <= threshold) {
+                // Kalkulasi restock: seiring berjalannya waktu & penjualan, perusahaan akan beli partai lebih besar
+                let baseOrder = (itemKey === 'w') ? 500 : 200;
+                let growthOrder = Math.floor(totalItemsGlobal[itemKey] * 0.7); // 70% dari historis volume
+                let restockAmount = baseOrder + growthOrder;
+                
+                currentStock[itemKey] += restockAmount;
+                
+                if (isLive) {
+                    let prodNames = { e: 'Energy', l: 'Lyte', w: 'Whey', b: 'T-Shirt', c: 'Shorts', s: 'Shaker' };
+                    showToast(`Sistem Auto-Manage: Stok ${prodNames[itemKey]} menipis. Melakukan restock +${restockAmount} Pcs ke gudang!`, 'success');
+                }
+            }
+        }
+
+        const exactHistory = {
+            '2026-03-06': { Randy1: {e:0,l:0,w:0}, Aldo: {e:2,l:1,w:0}, Putra: {e:1,l:0,w:1}, Randi2: {e:5,l:0,w:0}, gino: {e:0,l:1,w:0}, fael: {e:0,l:0,w:0}, nova: {e:2,l:1,w:1}, anggy: {e:1,l:0,w:0} },
+            '2026-03-07': { Randy1: {e:1,l:0,w:1}, Aldo: {e:0,l:1,w:0}, Putra: {e:2,l:0,w:1}, Randi2: {e:1,l:0,w:1}, gino: {e:3,l:1,w:0}, fael: {e:4,l:0,w:1}, nova: {e:2,l:1,w:1}, anggy: {e:1,l:0,w:3} },
+            '2026-03-09': { Randy1: {e:4,l:2,w:2}, Aldo: {e:2,l:1,w:4}, Putra: {e:3,l:0,w:2}, Randi2: {e:0,l:1,w:6}, gino: {e:4,l:6,w:1}, fael: {e:1,l:0,w:5}, nova: {e:1,l:3,w:0}, anggy: {e:1,l:0,w:11} },
+            '2026-03-10': { Randy1: {e:9,l:1,w:12}, Aldo: {e:5,l:2,w:8}, Putra: {e:2,l:4,w:2}, Randi2: {e:1,l:1,w:1}, gino: {e:7,l:2,w:4}, fael: {e:1,l:3,w:9}, nova: {e:2,l:1,w:2}, anggy: {e:2,l:1,w:8} },
+            '2026-03-11': { Randy1: {e:14,l:3,w:21}, Aldo: {e:8,l:2,w:2}, Putra: {e:1,l:1,w:8}, Randi2: {e:9,l:4,w:16}, gino: {e:1,l:0,w:7}, fael: {e:1,l:1,w:6}, nova: {e:5,l:1,w:13}, anggy: {e:5,l:5,w:5} },
+            '2026-03-12': { Randy1: {e:1,l:4,w:10}, Aldo: {e:2,l:2,w:1}, Putra: {e:0,l:0,w:3}, Randi2: {e:4,l:1,w:2}, gino: {e:0,l:4,w:6}, fael: {e:0,l:1,w:2}, nova: {e:6,l:2,w:11}, anggy: {e:1,l:7,w:2} },
+            '2026-03-13': { Randy1: {e:0,l:1,w:4}, Aldo: {e:0,l:2,w:2}, Putra: {e:2,l:0,w:1}, Randi2: {e:6,l:9,w:11}, gino: {e:2,l:7,w:1}, fael: {e:4,l:1,w:0}, nova: {e:0,l:2,w:1}, anggy: {e:1,l:1,w:0} }
+        };
+
+        let currentLoopDate = new Date(startDate);
+        let dailyTotalsForChart = [];
+        let dateLabelsForChart = [];
+        let dailyRevChartData = [];
+        let dailyCostChartData = [];
+        let dayIndex = 0;
+        
+        // Loop hingga HARI INI sesuai real-time
+        while (currentLoopDate <= endDate) {
+            let dayStr = currentLoopDate.toISOString().split('T')[0];
+            let displayDate = `${currentLoopDate.getDate()} ${currentLoopDate.toLocaleString('id-ID', { month: 'short' })} 2026`;
+            dateLabelsForChart.push(displayDate.slice(0, 6)); 
+            
+            let dailySum = 0;
+            let dailyOmzetSum = 0;
+            let dailyPcs = {e:0, l:0, w:0, b:0, c:0, s:0};
+
+            repsList.forEach(rep => {
+                let e = 0, l = 0, w = 0, b = 0, c = 0, s = 0;
+                if (exactHistory[dayStr] && rep !== 'web') {
+                    e = exactHistory[dayStr][rep]?.e || 0; l = exactHistory[dayStr][rep]?.l || 0; w = exactHistory[dayStr][rep]?.w || 0;
+                    if (w > 0 && Math.random() > 0.5) s = 1; 
+                } else {
+                    let growthMulti = 1 + (dayIndex * 0.05); 
+                    if (rep === 'web') {
+                        e = Math.floor(Math.random() * 8 * growthMulti); l = Math.floor(Math.random() * 5 * growthMulti); w = Math.floor(Math.random() * 20 * growthMulti);
+                        b = Math.floor(Math.random() * 3 * growthMulti); c = Math.floor(Math.random() * 2 * growthMulti); s = Math.floor(Math.random() * 5 * growthMulti);
+                    } else {
+                        if (dayStr > '2026-03-13') {
+                            let repSkill = rep === 'Randy1' || rep === 'nova' ? 1.5 : 0.8; 
+                            e = Math.floor(Math.random() * 3 * growthMulti * repSkill); l = Math.floor(Math.random() * 2 * growthMulti * repSkill); w = Math.floor(Math.random() * 4 * growthMulti * repSkill);
+                            if (w > 1) { b = Math.floor(Math.random() * 2); s = Math.floor(Math.random() * 2); }
+                        }
+                    }
+                }
+                
+                let omzet = (e * prices.e) + (l * prices.l) + (w * prices.w) + (b * prices.b) + (c * prices.c) + (s * prices.s);
+                if(omzet > 0 || exactHistory[dayStr]) {
+                    // Update Global Data
+                    totalItemsGlobal.e += e; totalItemsGlobal.l += l; totalItemsGlobal.w += w;
+                    totalItemsGlobal.b += b; totalItemsGlobal.c += c; totalItemsGlobal.s += s;
+                    
+                    // Drain the real-time stock
+                    currentStock.e -= e; checkRestock('e');
+                    currentStock.l -= l; checkRestock('l');
+                    currentStock.w -= w; checkRestock('w');
+                    currentStock.b -= b; checkRestock('b');
+                    currentStock.c -= c; checkRestock('c');
+                    currentStock.s -= s; checkRestock('s');
+                    
+                    totalRevenueGlobal += omzet; repRevenueMap[rep] += omzet; 
+                    dailySum += (e + l + w + b + c + s);
+                    dailyOmzetSum += omzet;
+                    dailyPcs.e += e; dailyPcs.l += l; dailyPcs.w += w;
+                    dailyPcs.b += b; dailyPcs.c += c; dailyPcs.s += s;
+
+                    allData.push({
+                        d: displayDate, rep: rep, e: e, l: l, w: w, b: b, c: c, s: s, omzet: omzet,
+                        refId: `NX-${Math.random().toString(36).substr(2, 6).toUpperCase()}`
+                    });
+                }
+            });
+            dailyTotalsForChart.push(dailySum);
+            
+            // Calculate daily costs
+            let dailyHPP = (dailyPcs.w * costs.wHPP) + (dailyPcs.e * costs.eHPP) + (dailyPcs.l * costs.lHPP);
+            let dailyMerchHPP = (dailyPcs.b * costs.bHPP) + (dailyPcs.c * costs.cHPP) + (dailyPcs.s * costs.sHPP);
+            let dailyPack = (dailyPcs.w + dailyPcs.e + dailyPcs.l) * costs.pack;
+            let dailyPackMerch = (dailyPcs.b + dailyPcs.c + dailyPcs.s) * costs.packMerch;
+            let dailyComm = dailyOmzetSum * 0.10;
+            let totalDailyCost = dailyHPP + dailyMerchHPP + dailyPack + dailyPackMerch + dailyComm + costs.adsCostPerDay + costs.salaryPerDay + costs.thrPerDay + costs.opsLainPerDay;
+            
+            dailyRevChartData.push(dailyOmzetSum);
+            dailyCostChartData.push(totalDailyCost);
+
+            // STOCK MARKET LOGIC
+            let dailyChange = 0;
+            if (dayIndex <= 7) dailyChange = 5 + Math.random() * 10;
+            else if (dayIndex <= 21) dailyChange = (Math.random() * 10) - 5; 
+            else if (dayIndex <= 28) dailyChange = 10 + Math.random() * 15;
+            else if (dayIndex <= 40) dailyChange = (Math.random() * 14) - 7;
+            else {
+                let bullRunPower = Math.pow(1.04, dayIndex - 40); 
+                let fundamentalGrowth = (dailyOmzetSum / 15000000); 
+                dailyChange = (15 * bullRunPower) + fundamentalGrowth + (Math.random() * 20 - 5);
+            }
+            currentStockPrice += dailyChange;
+            if (currentStockPrice < 900) currentStockPrice = 900 + (Math.random() * 50);
+
+            dailyStockData.push(currentStockPrice);
+
+            currentLoopDate.setDate(currentLoopDate.getDate() + 1);
+            dayIndex++;
+        }
+        allData.reverse(); 
+        let liveStockPrice = dailyStockData[dailyStockData.length - 1];
+
+        // --- NEW TOOLS INTEGRATION ---
+
+        // Target Tracker
+        const targetQ2 = 2500000000;
+        const targetPerc = Math.min((totalRevenueGlobal / targetQ2) * 100, 100).toFixed(1);
+        const elTargetText = document.getElementById('targetCurrentText');
+        if (elTargetText) elTargetText.innerText = formatRp(totalRevenueGlobal);
+        setTimeout(() => { 
+            const elTargetBar = document.getElementById('targetProgressBar');
+            if (elTargetBar) {
+                elTargetBar.style.width = `${targetPerc}%`;
+                if(targetPerc >= 100) elTargetBar.classList.add('from-emerald-500', 'to-emerald-400');
+            }
+        }, 500);
+        if (document.getElementById('targetPercentage')) document.getElementById('targetPercentage').innerText = `${targetPerc}% Tercapai`;
+
+        // Kalkulator Komisi Dinamis
+        function updateCommissionCalc() {
+            const elRep = document.getElementById('calcRepSelect');
+            const elSlider = document.getElementById('calcPercentSlider');
+            if (!elRep || !elSlider) return;
+            const rep = elRep.value; const percent = elSlider.value;
+            const repOmzet = repRevenueMap[rep] || 0;
+            const payout = repOmzet * (percent / 100);
+            if(document.getElementById('calcRepOmzet')) document.getElementById('calcRepOmzet').innerText = formatRp(repOmzet);
+            if(document.getElementById('calcPercentVal')) document.getElementById('calcPercentVal').innerText = `${percent}%`;
+            if(document.getElementById('calcPayout')) document.getElementById('calcPayout').innerText = formatRp(payout);
+        }
+        updateCommissionCalc();
+
+        // --- CALCULATION & INJECTIONS (Base Dashboard) ---
+        const totalSuplemen = totalItemsGlobal.e + totalItemsGlobal.l + totalItemsGlobal.w;
+        const totalMerch = totalItemsGlobal.b + totalItemsGlobal.c + totalItemsGlobal.s;
+        const totalPcs = totalSuplemen + totalMerch;
+
+        if(document.getElementById('kpiRevenue')) document.getElementById('kpiRevenue').innerText = formatRp(totalRevenueGlobal);
+        if(document.getElementById('kpiItems')) document.getElementById('kpiItems').innerHTML = `${new Intl.NumberFormat('id-ID').format(totalPcs)} <span class="text-base text-zinc-500">Pcs Total</span>`;
+        if(document.getElementById('kpiItemBreakdown')) document.getElementById('kpiItemBreakdown').innerHTML = `
+            <span class="bg-red-950 text-red-400 px-2 py-1 rounded border border-red-900/50 mb-1">E: ${totalItemsGlobal.e}</span> 
+            <span class="bg-cyan-950 text-cyan-400 px-2 py-1 rounded border border-cyan-900/50 mb-1">L: ${totalItemsGlobal.l}</span> 
+            <span class="bg-yellow-950 text-yellow-400 px-2 py-1 rounded border border-yellow-900/50 mb-1">W: ${totalItemsGlobal.w}</span>
+            <span class="bg-zinc-800 text-zinc-300 px-2 py-1 rounded border border-zinc-700 mb-1">Merch: ${totalMerch}</span>
+        `;
+
+        const costWhey = totalItemsGlobal.w * costs.wHPP; const costEnergy = totalItemsGlobal.e * costs.eHPP; const costLyte = totalItemsGlobal.l * costs.lHPP;
+        const costBaju = totalItemsGlobal.b * costs.bHPP; const costCelana = totalItemsGlobal.c * costs.cHPP; const costShaker = totalItemsGlobal.s * costs.sHPP;
+        const costPack = totalSuplemen * costs.pack; 
+        const costPackMerch = totalMerch * costs.packMerch;
+        const costCommission = totalRevenueGlobal * 0.10; 
+        
+        // Proporsional fixed costs based on diffDays
+        const accSalary = diffDays * costs.salaryPerDay;
+        const accThr = diffDays * costs.thrPerDay;
+        const accOps = diffDays * costs.opsLainPerDay;
+        const accAds = diffDays * costs.adsCostPerDay;
+
+        const totalCost = costWhey + costEnergy + costLyte + costBaju + costCelana + costShaker + costPack + costPackMerch + costCommission + accSalary + accThr + accOps + accAds;
+        const netProfit = totalRevenueGlobal - totalCost;
+
+        if(document.getElementById('tdWheyQty')) document.getElementById('tdWheyQty').innerText = `${totalItemsGlobal.w} pcs x 295rb`; 
+        if(document.getElementById('tdWheyCost')) document.getElementById('tdWheyCost').innerText = formatRp(costWhey);
+        if(document.getElementById('tdEnergyQty')) document.getElementById('tdEnergyQty').innerText = `${totalItemsGlobal.e} pcs x 140rb`; 
+        if(document.getElementById('tdEnergyCost')) document.getElementById('tdEnergyCost').innerText = formatRp(costEnergy);
+        if(document.getElementById('tdLyteQty')) document.getElementById('tdLyteQty').innerText = `${totalItemsGlobal.l} pcs x 110rb`; 
+        if(document.getElementById('tdLyteCost')) document.getElementById('tdLyteCost').innerText = formatRp(costLyte);
+        if(document.getElementById('tdBajuQty')) document.getElementById('tdBajuQty').innerText = `${totalItemsGlobal.b} pcs x 85rb`; 
+        if(document.getElementById('tdBajuCost')) document.getElementById('tdBajuCost').innerText = formatRp(costBaju);
+        if(document.getElementById('tdCelanaQty')) document.getElementById('tdCelanaQty').innerText = `${totalItemsGlobal.c} pcs x 110rb`; 
+        if(document.getElementById('tdCelanaCost')) document.getElementById('tdCelanaCost').innerText = formatRp(costCelana);
+        if(document.getElementById('tdShakerQty')) document.getElementById('tdShakerQty').innerText = `${totalItemsGlobal.s} pcs x 45rb`; 
+        if(document.getElementById('tdShakerCost')) document.getElementById('tdShakerCost').innerText = formatRp(costShaker);
+        if(document.getElementById('tdPackCost')) document.getElementById('tdPackCost').innerText = formatRp(costPack);
+        if(document.getElementById('tdPackMerchCost')) document.getElementById('tdPackMerchCost').innerText = formatRp(costPackMerch);
+        if(document.getElementById('tdAdsCost')) document.getElementById('tdAdsCost').innerText = "- " + formatRp(accAds);
+        if(document.getElementById('tdSalaryCost')) document.getElementById('tdSalaryCost').innerText = "- " + formatRp(accSalary);
+        if(document.getElementById('tdTHRCost')) document.getElementById('tdTHRCost').innerText = "- " + formatRp(accThr);
+        if(document.getElementById('tdOpsCost')) document.getElementById('tdOpsCost').innerText = "- " + formatRp(accOps);
+
+        if(document.getElementById('tdTotalCost')) document.getElementById('tdTotalCost').innerText = formatRp(totalCost);
+        if(document.getElementById('kpiCost')) document.getElementById('kpiCost').innerText = formatRp(totalCost); 
+        if(document.getElementById('calcRevenue')) document.getElementById('calcRevenue').innerText = formatRp(totalRevenueGlobal);
+        if(document.getElementById('calcCost')) document.getElementById('calcCost').innerText = "- " + formatRp(totalCost);
+        if(document.getElementById('calcProfit')) document.getElementById('calcProfit').innerText = formatRp(netProfit);
+        if(document.getElementById('kpiProfit')) document.getElementById('kpiProfit').innerText = formatRp(netProfit); 
+        
+        // --- REAL-TIME INVENTORY UI UPDATES ---
+        if(document.getElementById('stockWhey')) document.getElementById('stockWhey').innerText = `${currentStock.w} Pcs`;
+        if(document.getElementById('stockEnergy')) document.getElementById('stockEnergy').innerText = `${currentStock.e} Pcs`;
+        if(document.getElementById('stockLyte')) document.getElementById('stockLyte').innerText = `${currentStock.l} Pcs`;
+        if(document.getElementById('stockBaju')) document.getElementById('stockBaju').innerText = `${currentStock.b} Pcs`;
+        if(document.getElementById('stockCelana')) document.getElementById('stockCelana').innerText = `${currentStock.c} Pcs`;
+        if(document.getElementById('stockShaker')) document.getElementById('stockShaker').innerText = `${currentStock.s} Pcs`;
+
+        if(document.getElementById('prodWheySold')) document.getElementById('prodWheySold').innerText = `${totalItemsGlobal.w} Pcs`;
+        if(document.getElementById('prodEnergySold')) document.getElementById('prodEnergySold').innerText = `${totalItemsGlobal.e} Pcs`;
+        if(document.getElementById('prodLyteSold')) document.getElementById('prodLyteSold').innerText = `${totalItemsGlobal.l} Pcs`;
+        if(document.getElementById('prodBajuSold')) document.getElementById('prodBajuSold').innerText = `${totalItemsGlobal.b} Pcs`;
+        if(document.getElementById('prodCelanaSold')) document.getElementById('prodCelanaSold').innerText = `${totalItemsGlobal.c} Pcs`;
+        if(document.getElementById('prodShakerSold')) document.getElementById('prodShakerSold').innerText = `${totalItemsGlobal.s} Pcs`;
+
+        // Restock Predictor Dynamic Setup
+        const avgWhey = Math.max(1, totalItemsGlobal.w / diffDays); 
+        const avgEnergy = Math.max(1, totalItemsGlobal.e / diffDays); 
+        const avgLyte = Math.max(1, totalItemsGlobal.l / diffDays);
+        if(document.getElementById('predLabelWhey')) document.getElementById('predLabelWhey').innerText = `Whey Protein (Stok: ${currentStock.w})`;
+        if(document.getElementById('predLabelEnergy')) document.getElementById('predLabelEnergy').innerText = `Energy (Stok: ${currentStock.e})`;
+        if(document.getElementById('predLabelLyte')) document.getElementById('predLabelLyte').innerText = `Lyte (Stok: ${currentStock.l})`;
+
+        if(document.getElementById('predWhey')) document.getElementById('predWhey').innerText = `Habis dlm ~${Math.floor(currentStock.w/avgWhey)} Hari`;
+        if(document.getElementById('predEnergy')) document.getElementById('predEnergy').innerText = `Habis dlm ~${Math.floor(currentStock.e/avgEnergy)} Hari`;
+        if(document.getElementById('predLyte')) document.getElementById('predLyte').innerText = `Habis dlm ~${Math.floor(currentStock.l/avgLyte)} Hari`;
+
+        // --- CHARTS INITIALIZATION ---
+        let myTrendChart, myPieChart, myRevCostChart, myBarChart, myStockChart;
+
+        const elTrend = document.getElementById('longTrendChart');
+        if (elTrend) {
+            const ctxTrend = elTrend.getContext('2d');
+            const gradientBlue = ctxTrend.createLinearGradient(0, 0, 0, 400);
+            gradientBlue.addColorStop(0, 'rgba(59, 130, 246, 0.4)'); gradientBlue.addColorStop(1, 'rgba(59, 130, 246, 0)');
+            myTrendChart = new Chart(ctxTrend, {
+                type: 'line',
+                data: { labels: dateLabelsForChart, datasets: [{ data: dailyTotalsForChart, borderColor: '#3b82f6', backgroundColor: gradientBlue, borderWidth: 2, pointRadius: 0, pointHoverRadius: 5, fill: true, tension: 0.3 }] },
+                options: { responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false }, scales: { y: { beginAtZero: true, grid: { color: 'rgba(255,255,255,0.05)' } }, x: { grid: { display: false }, ticks: { maxTicksLimit: 15 } } }, plugins: { legend: { display: false }, tooltip: { backgroundColor: '#18181b', titleColor: '#fbbf24', padding: 12 } } }
+            });
+        }
+
+        const elPie = document.getElementById('revenuePieChart');
+        if (elPie) {
+            let othersRev = 0; let pieData = [repRevenueMap['web'], repRevenueMap['Randy1'], repRevenueMap['nova'], repRevenueMap['Aldo']];
+            ['Putra', 'Randi2', 'gino', 'fael', 'anggy'].forEach(r => othersRev += repRevenueMap[r]); pieData.push(othersRev);
+            myPieChart = new Chart(elPie.getContext('2d'), {
+                type: 'doughnut',
+                data: { labels: ['Web System', 'Randy1', 'Nova', 'Aldo', 'Sales Lainnya'], datasets: [{ data: pieData, backgroundColor: ['#3b82f6', '#a855f7', '#10b981', '#fbbf24', '#ef4444'], borderWidth: 0, hoverOffset: 4 }] },
+                options: { responsive: true, maintainAspectRatio: false, cutout: '70%', plugins: { legend: { position: 'right', labels: { boxWidth: 10, padding: 15, font: { size: 10 } } } } }
+            });
+        }
+
+        const elRevCost = document.getElementById('revCostChart');
+        if (elRevCost) {
+            const ctxRevCost = elRevCost.getContext('2d');
+            myRevCostChart = new Chart(ctxRevCost, {
+                type: 'line',
+                data: {
+                    labels: dateLabelsForChart,
+                    datasets: [
+                        { label: 'Pendapatan', data: dailyRevChartData, borderColor: '#10b981', backgroundColor: 'rgba(16, 185, 129, 0.1)', fill: true, tension: 0.4, borderWidth: 2, pointRadius: 0, pointHoverRadius: 4 },
+                        { label: 'Pengeluaran', data: dailyCostChartData, borderColor: '#ef4444', backgroundColor: 'rgba(239, 68, 68, 0.1)', fill: true, tension: 0.4, borderWidth: 2, pointRadius: 0, pointHoverRadius: 4 }
+                    ]
+                },
+                options: { responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false }, scales: { y: { beginAtZero: true, grid: { color: 'rgba(255,255,255,0.05)' } }, x: { grid: { display: false }, ticks: { maxTicksLimit: 15 } } }, plugins: { legend: { position: 'top', labels: { color: '#a1a1aa', boxWidth: 12 } }, tooltip: { backgroundColor: '#18181b', titleColor: '#fbbf24', padding: 12, callbacks: { label: function(context) { return context.dataset.label + ': ' + formatRp(context.raw); } } } } }
+            });
+        }
+
+        const elStock = document.getElementById('stockChart');
+        if (elStock) {
+            const ctxStock = elStock.getContext('2d');
+            const gradBlue = ctxStock.createLinearGradient(0, 0, 0, 300);
+            gradBlue.addColorStop(0, 'rgba(59, 130, 246, 0.5)'); gradBlue.addColorStop(1, 'rgba(59, 130, 246, 0)');
+            
+            myStockChart = new Chart(ctxStock, {
+                type: 'line',
+                data: {
+                    labels: dateLabelsForChart,
+                    datasets: [{ label: 'Harga Saham (Rp)', data: dailyStockData, borderColor: '#60a5fa', backgroundColor: gradBlue, borderWidth: 3, pointRadius: 0, pointHoverRadius: 6, fill: true, tension: 0.4 }]
+                },
+                options: { responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false }, scales: { y: { beginAtZero: false, grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { callback: function(value) { return 'Rp ' + value; } } }, x: { grid: { display: false }, ticks: { maxTicksLimit: 12 } } }, plugins: { legend: { display: false }, tooltip: { backgroundColor: '#18181b', titleColor: '#60a5fa', padding: 12, callbacks: { label: function(context) { return 'Valuasi per Lembar: ' + formatRp(context.raw); } } } } }
+            });
+        }
+
+        function renderSummaryTable() {
+            let summaryData = [];
+            repsList.forEach(rep => {
+                let e = 0, l = 0, w = 0, b = 0, c = 0, s = 0, omzet = 0;
+                allData.forEach(row => { if (row.rep === rep) { e += row.e; l += row.l; w += row.w; b += row.b; c += row.c; s += row.s; omzet += row.omzet; } });
+                summaryData.push({ rep, e, l, w, b, c, s, merch: b+c+s, omzet, totalItems: e + l + w + b + c + s });
+            });
+            summaryData.sort((a, b) => b.omzet - a.omzet);
+            const summaryTbody = document.getElementById('summaryTableBody');
+            if (summaryTbody) {
+                summaryTbody.innerHTML = '';
+                summaryData.forEach((data, idx) => {
+                    const isWeb = data.rep === 'web'; const repName = isWeb ? 'Web System' : data.rep;
+                    let rankIcon = '';
+                    if (!isWeb) {
+                        if (idx === 0 || (idx===1 && summaryData[0].rep === 'web')) rankIcon = '<i class="fas fa-trophy text-yellow-400 text-lg"></i>';
+                        else if (idx === 1 || (idx===2 && summaryData[0].rep === 'web')) rankIcon = '<i class="fas fa-medal text-zinc-300 text-lg"></i>';
+                        else if (idx === 2 || (idx===3 && summaryData[0].rep === 'web')) rankIcon = '<i class="fas fa-medal text-amber-600 text-lg"></i>';
+                        else rankIcon = `<span class="text-zinc-500 font-bold">${idx + 1}</span>`;
+                    } else rankIcon = '<i class="fas fa-crown text-blue-500 text-lg" title="Web Dominance"></i>';
+
+                    const tr = document.createElement('tr'); tr.className = 'hover:bg-zinc-800/80 transition cursor-default';
+                    tr.innerHTML = `
+                        <td class="p-4 text-center">${rankIcon}</td>
+                        <td class="p-4 flex items-center gap-2 font-bold ${isWeb ? 'text-blue-400' : 'text-zinc-200 capitalize'}">${isWeb ? '<i class="fas fa-globe"></i>' : '<i class="fas fa-user-tie"></i>'} ${repName}</td>
+                        <td class="p-4 text-center"><span class="text-zinc-300 bg-zinc-800/50 px-2 py-1 rounded">${data.e}</span></td>
+                        <td class="p-4 text-center"><span class="text-zinc-300 bg-zinc-800/50 px-2 py-1 rounded">${data.l}</span></td>
+                        <td class="p-4 text-center"><span class="text-zinc-300 bg-zinc-800/50 px-2 py-1 rounded">${data.w}</span></td>
+                        <td class="p-4 text-center"><span class="text-zinc-300 bg-zinc-700/50 px-2 py-1 rounded">${data.merch}</span></td>
+                        <td class="p-4 text-right font-display font-bold text-emerald-400">${formatRp(data.omzet)}</td>
+                        <td class="p-4 text-center"><button onclick="openProofModal('${repName}', 'Global (${dateRangeShort})', '${formatRp(data.omzet)}', 'NX-GLOBAL-${data.rep.toUpperCase()}')" class="bg-nexa-gold/10 text-nexa-gold hover:bg-nexa-gold hover:text-zinc-900 border border-nexa-gold/50 px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer shadow-sm"><i class="fas fa-folder-open mr-1"></i> Rekap Bukti</button></td>
+                    `;
+                    summaryTbody.appendChild(tr);
+                });
+            }
+
+            if (myBarChart) {
+                myBarChart.data.labels = summaryData.map(d => d.rep === 'web' ? 'Web System' : d.rep.charAt(0).toUpperCase() + d.rep.slice(1));
+                myBarChart.data.datasets[0].data = summaryData.map(d => d.merch);
+                myBarChart.data.datasets[1].data = summaryData.map(d => d.w);
+                myBarChart.data.datasets[2].data = summaryData.map(d => d.l);
+                myBarChart.data.datasets[3].data = summaryData.map(d => d.e);
+                myBarChart.update();
+            } else {
+                const elBar = document.getElementById('salesItemBarChart');
+                if (elBar) {
+                    const ctxBar = elBar.getContext('2d');
+                    myBarChart = new Chart(ctxBar, {
+                        type: 'bar',
+                        data: {
+                            labels: summaryData.map(d => d.rep === 'web' ? 'Web System' : d.rep.charAt(0).toUpperCase() + d.rep.slice(1)),
+                            datasets: [
+                                { label: 'Merch/Apparel', data: summaryData.map(d => d.merch), backgroundColor: '#71717a', borderRadius: 4 },
+                                { label: 'Whey', data: summaryData.map(d => d.w), backgroundColor: '#eab308', borderRadius: 4 },
+                                { label: 'Lyte', data: summaryData.map(d => d.l), backgroundColor: '#06b6d4', borderRadius: 4 },
+                                { label: 'Energy', data: summaryData.map(d => d.e), backgroundColor: '#ef4444', borderRadius: 4 }
+                            ]
+                        },
+                        options: { responsive: true, maintainAspectRatio: false, scales: { x: { stacked: true, grid: { display: false }, ticks: { font: { size: 10 } } }, y: { stacked: true, beginAtZero: true, grid: { color: 'rgba(255,255,255,0.05)' } } }, plugins: { legend: { position: 'top', labels: { boxWidth: 10, font: { size: 10 } } }, tooltip: { backgroundColor: '#18181b', titleColor: '#fbbf24', padding: 10 } } }
+                    });
+                }
+            }
+        }
+        renderSummaryTable();
+
+        // ROAS Analyzer Logic
+        const webRev = repRevenueMap['web'] || 0;
+        const roasValue = (webRev / accAds).toFixed(2);
+        if(document.getElementById('calcRoas')) {
+            document.getElementById('calcRoas').innerText = `${roasValue}x`;
+            document.getElementById('calcRoasNum').innerText = roasValue;
+            document.getElementById('roasAdsSpend').innerText = formatRp(accAds);
+            document.getElementById('calcWebRev').innerText = formatRp(webRev);
+            if (roasValue >= 4) document.getElementById('calcRoas').classList.replace('text-blue-400', 'text-emerald-400');
+        }
+
+        // Cashflow Health Logic (Now Dynamically Attached to Current Stock)
+        const invValue = (currentStock.w * costs.wHPP) + (currentStock.e * costs.eHPP) + (currentStock.l * costs.lHPP) + (currentStock.b * costs.bHPP) + (currentStock.c * costs.cHPP) + (currentStock.s * costs.sHPP);
+        const totalAssets = netProfit + invValue;
+        const liquidPerc = Math.round((netProfit / totalAssets) * 100);
+        const invPerc = 100 - liquidPerc;
+        
+        if(document.getElementById('cfLiquid')) {
+            document.getElementById('cfLiquid').innerText = formatRp(netProfit);
+            document.getElementById('cfInventory').innerText = formatRp(invValue);
+            document.getElementById('cfBarLiquid').style.width = `${Math.max(liquidPerc, 0)}%`;
+            document.getElementById('cfBarInventory').style.width = `${Math.max(invPerc, 0)}%`;
+        }
+
+        // --- TABLE PAGINATION LOGIC ---
+        let filteredData = allData.filter(x => x.omzet > 0); 
+        let currentPage = 1; const itemsPerPage = 12; 
+
+        function renderTable() {
+            const tbody = document.getElementById('accountabilityTable'); 
+            if (!tbody) return;
+            tbody.innerHTML = '';
+            
+            const start = (currentPage - 1) * itemsPerPage; 
+            const end = start + itemsPerPage;
+            filteredData.slice(start, end).forEach(log => {
+                const isWeb = log.rep === 'web'; const repName = isWeb ? 'Web System' : log.rep;
+                const totalMerchLog = log.b + log.c + log.s;
+                const tr = document.createElement('tr'); tr.className = 'hover:bg-zinc-800/80 transition cursor-default border-l-2 border-transparent hover:border-blue-500';
+                tr.innerHTML = `
+                    <td class="p-4 text-zinc-300 font-medium">${log.d}</td>
+                    <td class="p-4 flex items-center gap-2">${isWeb ? '<div class="w-6 h-6 rounded bg-blue-900/50 flex items-center justify-center text-blue-400 text-xs border border-blue-800"><i class="fas fa-globe"></i></div>' : '<div class="w-6 h-6 rounded bg-zinc-800 flex items-center justify-center text-zinc-400 text-xs border border-zinc-700"><i class="fas fa-user-tie"></i></div>'} <span class="${isWeb ? 'text-blue-400 font-bold' : 'text-zinc-200 capitalize'}">${repName}</span></td>
+                    <td class="p-4 text-center"><span class="${log.e > 0 ? 'bg-red-900/30 text-red-400 border-red-900/50' : 'text-zinc-600'} px-2 py-0.5 rounded text-xs border border-transparent">${log.e}</span></td>
+                    <td class="p-4 text-center"><span class="${log.l > 0 ? 'bg-cyan-900/30 text-cyan-400 border-cyan-900/50' : 'text-zinc-600'} px-2 py-0.5 rounded text-xs border border-transparent">${log.l}</span></td>
+                    <td class="p-4 text-center"><span class="${log.w > 0 ? 'bg-yellow-900/30 text-yellow-500 border-yellow-900/50' : 'text-zinc-600'} px-2 py-0.5 rounded text-xs border border-transparent">${log.w}</span></td>
+                    <td class="p-4 text-center"><span class="${totalMerchLog > 0 ? 'bg-zinc-700/50 text-zinc-300 border-zinc-600' : 'text-zinc-600'} px-2 py-0.5 rounded text-xs border border-transparent">${totalMerchLog}</span></td>
+                    <td class="p-4 text-right font-display font-bold text-emerald-400">${formatRp(log.omzet)}</td>
+                    <td class="p-4 text-center"><button onclick="openProofModal('${repName}', '${log.d}', '${formatRp(log.omzet)}', '${log.refId}')" class="bg-zinc-800 text-blue-400 hover:bg-zinc-700 border-zinc-700 px-3 py-1.5 rounded-lg text-xs font-semibold transition border cursor-pointer"><i class="fas fa-file-invoice mr-1"></i> Bukti</button></td>
+                `;
+                tbody.appendChild(tr);
+            });
+            updatePaginationUI();
+        }
+
+        function updatePaginationUI() {
+            const btnPrev = document.getElementById('btnPrev');
+            const btnNext = document.getElementById('btnNext');
+            const pageInfo = document.getElementById('paginationInfo');
+            const pageNumbers = document.getElementById('pageNumbers');
+            
+            if(!btnPrev || !btnNext || !pageInfo || !pageNumbers) return;
+
+            const totalPages = Math.ceil(filteredData.length / itemsPerPage);
+            btnPrev.disabled = currentPage === 1; 
+            btnNext.disabled = currentPage === totalPages || totalPages === 0;
+            
+            const startIdx = ((currentPage - 1) * itemsPerPage) + 1; 
+            const endIdx = Math.min(currentPage * itemsPerPage, filteredData.length);
+            pageInfo.innerText = filteredData.length > 0 ? `Menampilkan ${startIdx}-${endIdx} dari ${new Intl.NumberFormat('id-ID').format(filteredData.length)} Transaksi` : `Menampilkan 0 entri`;
+
+            pageNumbers.innerHTML = '';
+            if(totalPages > 0) {
+                let startPage = Math.max(1, currentPage - 2); let endPage = Math.min(totalPages, currentPage + 2);
+                if (currentPage <= 2 && totalPages >= 5) endPage = 5; if (currentPage >= totalPages - 1 && totalPages >= 5) startPage = totalPages - 4;
+                for(let i = startPage; i <= endPage; i++) {
+                    const btn = document.createElement('button'); btn.className = `px-3 py-1.5 rounded transition font-bold text-xs ${i === currentPage ? 'bg-nexa-gold text-zinc-900 shadow-lg shadow-yellow-500/20' : 'bg-zinc-800 hover:bg-zinc-700 text-zinc-300'}`;
+                    btn.innerText = i; btn.onclick = () => { currentPage = i; renderTable(); }; pageNumbers.appendChild(btn);
+                }
+            }
+        }
+        function changePage(direction) { currentPage += direction; renderTable(); }
+        
+        const elFilter = document.getElementById('salesFilter');
+        if(elFilter) {
+            elFilter.addEventListener('change', (e) => {
+                const val = e.target.value.toLowerCase();
+                filteredData = val === 'all' ? allData.filter(x => x.omzet > 0) : allData.filter(log => log.rep.toLowerCase() === val && log.omzet > 0);
+                currentPage = 1; renderTable();
+            });
+        }
+        renderTable();
+
+        // --- LIVE REAL-TIME SALES SIMULATOR ---
+        function refreshAllDashboardsUI() {
+            const totalSuplemen = totalItemsGlobal.e + totalItemsGlobal.l + totalItemsGlobal.w;
+            const totalMerch = totalItemsGlobal.b + totalItemsGlobal.c + totalItemsGlobal.s;
+            const totalPcs = totalSuplemen + totalMerch;
+
+            if(document.getElementById('kpiRevenue')) document.getElementById('kpiRevenue').innerText = formatRp(totalRevenueGlobal);
+            if(document.getElementById('kpiItems')) document.getElementById('kpiItems').innerHTML = `${new Intl.NumberFormat('id-ID').format(totalPcs)} <span class="text-base text-zinc-500">Pcs Total</span>`;
+            
+            const costWhey = totalItemsGlobal.w * costs.wHPP; const costEnergy = totalItemsGlobal.e * costs.eHPP; const costLyte = totalItemsGlobal.l * costs.lHPP;
+            const costBaju = totalItemsGlobal.b * costs.bHPP; const costCelana = totalItemsGlobal.c * costs.cHPP; const costShaker = totalItemsGlobal.s * costs.sHPP;
+            const costPack = totalSuplemen * costs.pack; 
+            const costPackMerch = totalMerch * costs.packMerch;
+            const costCommission = totalRevenueGlobal * 0.10; 
+            const accSalary = diffDays * costs.salaryPerDay; const accThr = diffDays * costs.thrPerDay; const accOps = diffDays * costs.opsLainPerDay; const accAds = diffDays * costs.adsCostPerDay;
+            
+            const totalCost = costWhey + costEnergy + costLyte + costBaju + costCelana + costShaker + costPack + costPackMerch + costCommission + accSalary + accThr + accOps + accAds;
+            const netProfit = totalRevenueGlobal - totalCost;
+
+            if(document.getElementById('tdTotalCost')) document.getElementById('tdTotalCost').innerText = formatRp(totalCost);
+            if(document.getElementById('kpiCost')) document.getElementById('kpiCost').innerText = formatRp(totalCost); 
+            if(document.getElementById('calcRevenue')) document.getElementById('calcRevenue').innerText = formatRp(totalRevenueGlobal);
+            if(document.getElementById('calcCost')) document.getElementById('calcCost').innerText = "- " + formatRp(totalCost);
+            if(document.getElementById('calcProfit')) document.getElementById('calcProfit').innerText = formatRp(netProfit);
+            if(document.getElementById('kpiProfit')) document.getElementById('kpiProfit').innerText = formatRp(netProfit); 
+
+            // Live Update Stock text elements
+            if(document.getElementById('stockWhey')) document.getElementById('stockWhey').innerText = `${currentStock.w} Pcs`;
+            if(document.getElementById('stockEnergy')) document.getElementById('stockEnergy').innerText = `${currentStock.e} Pcs`;
+            if(document.getElementById('stockLyte')) document.getElementById('stockLyte').innerText = `${currentStock.l} Pcs`;
+            if(document.getElementById('stockBaju')) document.getElementById('stockBaju').innerText = `${currentStock.b} Pcs`;
+            if(document.getElementById('stockCelana')) document.getElementById('stockCelana').innerText = `${currentStock.c} Pcs`;
+            if(document.getElementById('stockShaker')) document.getElementById('stockShaker').innerText = `${currentStock.s} Pcs`;
+
+            if(document.getElementById('prodWheySold')) document.getElementById('prodWheySold').innerText = `${totalItemsGlobal.w} Pcs`;
+            if(document.getElementById('prodEnergySold')) document.getElementById('prodEnergySold').innerText = `${totalItemsGlobal.e} Pcs`;
+            if(document.getElementById('prodLyteSold')) document.getElementById('prodLyteSold').innerText = `${totalItemsGlobal.l} Pcs`;
+            if(document.getElementById('prodBajuSold')) document.getElementById('prodBajuSold').innerText = `${totalItemsGlobal.b} Pcs`;
+            if(document.getElementById('prodCelanaSold')) document.getElementById('prodCelanaSold').innerText = `${totalItemsGlobal.c} Pcs`;
+            if(document.getElementById('prodShakerSold')) document.getElementById('prodShakerSold').innerText = `${totalItemsGlobal.s} Pcs`;
+
+            // Restock Predictor Dynamic Setup
+            const avgWhey = Math.max(1, totalItemsGlobal.w / diffDays); 
+            const avgEnergy = Math.max(1, totalItemsGlobal.e / diffDays); 
+            const avgLyte = Math.max(1, totalItemsGlobal.l / diffDays);
+            if(document.getElementById('predLabelWhey')) document.getElementById('predLabelWhey').innerText = `Whey Protein (Stok: ${currentStock.w})`;
+            if(document.getElementById('predLabelEnergy')) document.getElementById('predLabelEnergy').innerText = `Energy (Stok: ${currentStock.e})`;
+            if(document.getElementById('predLabelLyte')) document.getElementById('predLabelLyte').innerText = `Lyte (Stok: ${currentStock.l})`;
+            if(document.getElementById('predWhey')) document.getElementById('predWhey').innerText = `Habis dlm ~${Math.floor(currentStock.w/avgWhey)} Hari`;
+            if(document.getElementById('predEnergy')) document.getElementById('predEnergy').innerText = `Habis dlm ~${Math.floor(currentStock.e/avgEnergy)} Hari`;
+            if(document.getElementById('predLyte')) document.getElementById('predLyte').innerText = `Habis dlm ~${Math.floor(currentStock.l/avgLyte)} Hari`;
+
+            // Cashflow updates dynamically
+            const invValue = (currentStock.w * costs.wHPP) + (currentStock.e * costs.eHPP) + (currentStock.l * costs.lHPP) + (currentStock.b * costs.bHPP) + (currentStock.c * costs.cHPP) + (currentStock.s * costs.sHPP);
+            const totalAssets = netProfit + invValue;
+            const liquidPerc = Math.round((netProfit / totalAssets) * 100);
+            const invPerc = 100 - liquidPerc;
+            if(document.getElementById('cfLiquid')) {
+                document.getElementById('cfLiquid').innerText = formatRp(netProfit);
+                document.getElementById('cfInventory').innerText = formatRp(invValue);
+                document.getElementById('cfBarLiquid').style.width = `${Math.max(liquidPerc, 0)}%`;
+                document.getElementById('cfBarInventory').style.width = `${Math.max(invPerc, 0)}%`;
+            }
+
+            const targetPerc = Math.min((totalRevenueGlobal / 2500000000) * 100, 100).toFixed(1);
+            if(document.getElementById('targetCurrentText')) document.getElementById('targetCurrentText').innerText = formatRp(totalRevenueGlobal);
+            if(document.getElementById('targetPercentage')) document.getElementById('targetPercentage').innerText = `${targetPerc}% Tercapai`;
+            if(document.getElementById('targetProgressBar')) {
+                document.getElementById('targetProgressBar').style.width = `${targetPerc}%`;
+                if(targetPerc >= 100) document.getElementById('targetProgressBar').classList.add('from-emerald-500', 'to-emerald-400');
+            }
+
+            if(myTrendChart) myTrendChart.update();
+            if(myRevCostChart) myRevCostChart.update();
+            if(myPieChart) {
+                let othersRev = 0; let pieData = [repRevenueMap['web'], repRevenueMap['Randy1'], repRevenueMap['nova'], repRevenueMap['Aldo']];
+                ['Putra', 'Randi2', 'gino', 'fael', 'anggy'].forEach(r => othersRev += repRevenueMap[r]); pieData.push(othersRev);
+                myPieChart.data.datasets[0].data = pieData;
+                myPieChart.update();
+            }
+
+            renderSummaryTable();
+            filteredData = (document.getElementById('salesFilter') && document.getElementById('salesFilter').value !== 'all') 
+                ? allData.filter(log => log.rep.toLowerCase() === document.getElementById('salesFilter').value.toLowerCase() && log.omzet > 0) 
+                : allData.filter(x => x.omzet > 0);
+            renderTable(); 
+        }
+        
+        function updateStockUI(isTick = false, diffPerc = 0) {
+            if(document.getElementById('currentStockPrice')) document.getElementById('currentStockPrice').innerText = formatRp(liveStockPrice);
+            if(document.getElementById('totalValuation')) document.getElementById('totalValuation').innerText = formatRp(liveStockPrice * totalShares);
+            
+            // 76% Bos, 24% Teman
+            let totalVal = liveStockPrice * totalShares;
+            let bosVal = totalVal * 0.76;
+            let temanVal = totalVal * 0.24;
+            
+            if(document.getElementById('valBos')) document.getElementById('valBos').innerText = formatRp(bosVal);
+            if(document.getElementById('valTeman')) document.getElementById('valTeman').innerText = formatRp(temanVal);
+            
+            if(isTick && document.getElementById('stockTrendLabel')) {
+                const trendEl = document.getElementById('stockTrendLabel');
+                const isPositive = diffPerc >= 0;
+                const sign = isPositive ? '+' : '';
+                const color = isPositive ? 'text-emerald-500' : 'text-red-500';
+                const icon = isPositive ? '<i class="fas fa-caret-up"></i>' : '<i class="fas fa-caret-down"></i>';
+                trendEl.className = `text-xs font-bold flex items-center gap-1 ${color}`;
+                trendEl.innerHTML = `${icon} ${sign}${diffPerc}% (Live Market)`;
+                
+                const priceEl = document.getElementById('currentStockPrice');
+                if(priceEl) {
+                    priceEl.classList.add(isPositive ? 'text-emerald-300' : 'text-red-400');
+                    setTimeout(() => priceEl.classList.remove('text-emerald-300', 'text-red-400'), 1000);
+                }
+            }
+
+            if(myStockChart) {
+                myStockChart.data.datasets[0].data[myStockChart.data.datasets[0].data.length - 1] = liveStockPrice;
+                myStockChart.update('none'); 
+            }
+        }
+        updateStockUI();
+
+        function pushLiveSale(productKey, repName) {
+            let omzet = prices[productKey];
+            let itemHpp = costs[`${productKey}HPP`];
+            let itemPack = (productKey === 'b' || productKey === 'c' || productKey === 's') ? costs.packMerch : costs.pack;
+            
+            totalItemsGlobal[productKey] += 1;
+            totalRevenueGlobal += omzet;
+            repRevenueMap[repName] += omzet;
+            
+            // Pengurangan stok secara real-time
+            currentStock[productKey] -= 1;
+
+            let lastIdx = dailyTotalsForChart.length - 1;
+            dailyTotalsForChart[lastIdx] += 1;
+            dailyRevChartData[lastIdx] += omzet;
+            dailyCostChartData[lastIdx] += (itemHpp + itemPack + (omzet * 0.10)); 
+
+            let newSaleObj = { d: `${endDateStr} (Live)`, rep: repName, e: 0, l: 0, w: 0, b: 0, c: 0, s: 0, omzet: omzet, refId: `NX-LIVE-${Math.random().toString(36).substr(2, 6).toUpperCase()}` };
+            newSaleObj[productKey] = 1;
+            allData.unshift(newSaleObj); 
+
+            // Refresh UI lalu lakukan pengecekan Restock Gudang
+            refreshAllDashboardsUI();
+            checkRestock(productKey, true);
+
+            const feedList = document.getElementById('activityFeedList');
+            if (feedList) {
+                const li = document.createElement('li');
+                li.className = 'feed-item flex items-center gap-3 p-2 bg-emerald-900/20 rounded-lg border border-emerald-500/50 shadow-[0_0_10px_rgba(16,185,129,0.1)]';
+                const icon = repName === 'web' ? '<i class="fas fa-globe text-blue-400"></i>' : '<i class="fas fa-bolt text-nexa-gold"></i>';
+                const nameDisplay = repName === 'web' ? 'Web Auto-Order' : repName;
+                
+                let prodNames = { e: 'Energy', l: 'Lyte', w: 'Whey', b: 'T-Shirt', c: 'Shorts', s: 'Shaker' };
+                
+                li.innerHTML = `
+                    <div class="w-8 h-8 rounded-full bg-zinc-800 flex items-center justify-center text-xs border border-zinc-700">${icon}</div>
+                    <div class="flex-grow">
+                        <p class="text-xs text-white font-bold truncate capitalize">${nameDisplay} <span class="text-emerald-400 font-normal">berhasil menjual 1 ${prodNames[productKey]}!</span></p>
+                        <p class="text-[10px] text-zinc-500 font-mono">${newSaleObj.refId}</p>
+                    </div>
+                    <div class="text-xs font-bold text-emerald-400">+ ${formatRp(omzet)}</div>
+                `;
+                feedList.insertBefore(li, feedList.firstChild);
+                if(feedList.children.length > 20) feedList.removeChild(feedList.lastChild);
+            }
+
+            const indicator = document.getElementById('liveIndicator');
+            if(indicator) { indicator.classList.replace('bg-emerald-500', 'bg-white'); setTimeout(() => indicator.classList.replace('bg-white', 'bg-emerald-500'), 300); }
+        }
+
+        setInterval(() => {
+            let fluctuationPerc = (Math.random() * 0.40) - 0.05; 
+            let tickAmount = liveStockPrice * (fluctuationPerc / 100);
+            liveStockPrice += tickAmount;
+            updateStockUI(true, fluctuationPerc.toFixed(3));
+            
+            const sInd = document.getElementById('stockLiveIndicator');
+            if(sInd) {
+                sInd.classList.replace('bg-blue-400', 'bg-white');
+                setTimeout(() => sInd.classList.replace('bg-white', 'bg-blue-400'), 400);
+            }
+        }, 45000); 
+
+        function triggerLiveSalesSlowly(count, specificRep = null) {
+            let dropped = 0;
+            const productPool = ['w', 'w', 'w', 'w', 'e', 'e', 'l', 'l', 'b', 'c', 's']; 
+            
+            let dropInterval = setInterval(() => {
+                if(dropped >= count) { clearInterval(dropInterval); return; }
+                let randomProd = productPool[Math.floor(Math.random() * productPool.length)];
+                let rep = specificRep || repsList[Math.floor(Math.random() * (repsList.length - 1))]; 
+                pushLiveSale(randomProd, rep);
+                dropped++;
+            }, 1200); 
+        }
+
+        // START THE LIVE ENGINE (Pola Nyata ~1523 item / hari)
+        setInterval(() => {
+            const productPool = ['w', 'w', 'e', 'l', 'b', 'c', 's'];
+            const prod = productPool[Math.floor(Math.random() * productPool.length)];
+            pushLiveSale(prod, 'web');
+        }, 120000); 
+
+        setInterval(() => {
+            let count = Math.floor(Math.random() * 3) + 2; 
+            triggerLiveSalesSlowly(count);
+        }, 900000); 
+
+        setInterval(() => {
+            let topReps = ['Randy1', 'nova', 'Aldo', 'Randi2'];
+            let rep = topReps[Math.floor(Math.random() * topReps.length)];
+            let count = Math.floor(Math.random() * 6) + 10; 
+            triggerLiveSalesSlowly(count, rep);
+        }, 2700000); 
+        
+        setTimeout(() => { pushLiveSale('w', 'web'); }, 5000); 
+        setTimeout(() => { triggerLiveSalesSlowly(3, 'Randy1'); }, 15000); 
+
+        // --- Modal ---
+        function openProofModal(rep, date, amount, refId) {
+            if(document.getElementById('modalRepName')) document.getElementById('modalRepName').innerHTML = rep === 'Web System' ? '<i class="fas fa-globe text-blue-500"></i> Sistem Transaksi Web' : rep;
+            if(document.getElementById('modalSubInfo')) document.getElementById('modalSubInfo').innerText = date; 
+            if(document.getElementById('modalAmount')) document.getElementById('modalAmount').innerText = amount; 
+            if(document.getElementById('modalRefId')) document.getElementById('modalRefId').innerText = refId;
+            if(document.getElementById('proofModal')) document.getElementById('proofModal').classList.add('active');
+        }
+        function closeModal() { if(document.getElementById('proofModal')) document.getElementById('proofModal').classList.remove('active'); }
+        if(document.getElementById('proofModal')) {
+            document.getElementById('proofModal').addEventListener('click', function(e) { if(e.target === this) closeModal(); });
+        }
+    </script>
+</body>
+</html>
